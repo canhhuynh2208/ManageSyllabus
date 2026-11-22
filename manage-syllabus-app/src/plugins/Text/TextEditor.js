@@ -11,6 +11,9 @@ const TextEditor = ({item, basePath}) => {
   const content = useSyllabusStore(
     (state) => state.localBlocks[item.code]?.data?.content ?? "",
   );
+  const requiresUpdate = useSyllabusStore(
+    (state) => Boolean(state.localBlocks[item.code]?.data?.requires_update ?? item.requires_update),
+  );
 
   const updateLocalBlock = useSyllabusStore((state) => state.updateLocalBlock);
   const handleChange = (e, multiline = false) => {
@@ -81,7 +84,7 @@ const TextEditor = ({item, basePath}) => {
   };
 
   return (
-    <UpdateRequireWrapper isRequired={item.requires_update}>
+    <UpdateRequireWrapper isRequired={requiresUpdate}>
       {renderFormItem()}
     </UpdateRequireWrapper>
   );

@@ -251,6 +251,8 @@ class ReferenceStrategy(SubSectionStrategy):
                 update_func = strategy_map.get(ref_code)
                 if update_func:
                     update_func(syllabus_instance, ref_data)
+                sub_instance.referencesubsection.requires_update = False
+                sub_instance.referencesubsection.save()
 
     def init_syllabus_sub_section(self, tpl_sub, main_sec):
         ref_code = tpl_sub.templatereferencesubsection.reference_code if hasattr(tpl_sub,

@@ -291,7 +291,8 @@ class BlockProcessor:
         heading_text = cls._format_sub_heading_text(block.name, sub_position)
         StyleManager._render_heading(doc, heading_text, named_styles, title_style)
 
-        table = cls._create_dynamic_table(doc, schema, data_context)
+        label_overrides = (block_layout or {}).get("label_overrides", {})
+        table = cls._create_dynamic_table(doc, schema, data_context, label_overrides, resolved_table_code)
         if not table:
             return
 
@@ -301,7 +302,6 @@ class BlockProcessor:
                 object_ids, 0, resolved_table_code,
             )
 
-        label_overrides = (block_layout or {}).get("label_overrides", {})
         if label_overrides and table:
             TableManager._apply_label_overrides_to_table(table, resolved_table_code, label_overrides)
 
@@ -339,20 +339,45 @@ class BlockProcessor:
         return (block.config or {}).get("table_schema")
 
     @classmethod
-    def _create_dynamic_table(cls, doc: Document, schema: dict, data_context: dict):
-        columns = schema.get("columns", [])
+    def _create_dynamic_table(
+        cls,
+        doc: Document,
+        schema: dict,
+        data_context: dict,
+        label_overrides: dict | None = None,
+        table_code: str | None = None,
+    ):
+        raw_columns = list(schema.get("columns", []))
+        first_col_header = schema.get("firstColumnHeader")
+        rows = schema.get("rows", [])
+
+        columns = []
+        if first_col_header or any("rowTitle" in r for r in rows if isinstance(r, dict)):
+            columns.append({"field": "rowTitle", "headerName": first_col_header or "Tiêu đề hàng"})
+        columns.extend(raw_columns)
+
         if not columns:
             return None
 
-        rows = schema.get("rows", [])
         if not rows:
             rows = [{col.get("field") or col.get("id"): "" for col in columns}]
 
         table = doc.add_table(rows=len(rows) + 1, cols=len(columns))
         table.style = "Table Grid"
 
+        tbl_overrides = {}
+        if label_overrides and table_code:
+            tbl_overrides = label_overrides.get(table_code) or label_overrides.get(table_code.lower()) or label_overrides.get(table_code.upper()) or {}
+            while any(isinstance(k, str) and k.lower() == table_code.lower() for k in tbl_overrides.keys()):
+                for k in list(tbl_overrides.keys()):
+                    if isinstance(k, str) and k.lower() == table_code.lower() and isinstance(tbl_overrides[k], dict):
+                        tbl_overrides = tbl_overrides[k]
+                        break
+
         for c_idx, col in enumerate(columns):
-            h_text = str(col.get("headerName") or col.get("name") or col.get("field") or f"Cột {c_idx + 1}")
+            f_name = col.get("field") or col.get("id") or f"c_{c_idx + 1}"
+            override_val = tbl_overrides.get(f_name) or tbl_overrides.get(f"col_{c_idx}")
+            h_text = str(override_val or col.get("headerName") or col.get("name") or f"Cột {c_idx + 1}")
             cell = table.rows[0].cells[c_idx]
             cell.text = h_text
             for p in cell.paragraphs:

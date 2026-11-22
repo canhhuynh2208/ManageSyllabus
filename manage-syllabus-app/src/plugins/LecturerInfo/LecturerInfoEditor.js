@@ -3,11 +3,14 @@ import {Form, Input, Row, Col} from "antd";
 import {MailOutlined, BankOutlined} from "@ant-design/icons";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
 
+const EMPTY_OBJECT = {};
+const EMPTY_ARRAY = [];
+
 const LecturerInfoEditor = ({item, basePath}) => {
-  const labelOverrides = useSyllabusStore((state) => state.labelOverrides) || {};
-  const labels = labelOverrides.lecturer_info || {};
-  const customColumns = useSyllabusStore((state) => state.customColumns) || [];
-  const customValues = useSyllabusStore((state) => state.customValues) || {};
+  const labelOverrides = useSyllabusStore((state) => state.labelOverrides) || EMPTY_OBJECT;
+  const labels = labelOverrides.lecturer_info || EMPTY_OBJECT;
+  const customColumns = useSyllabusStore((state) => state.customColumns) || EMPTY_ARRAY;
+  const customValues = useSyllabusStore((state) => state.customValues) || EMPTY_OBJECT;
   const updateCustomValue = useSyllabusStore((state) => state.updateCustomValue);
 
   const lecturerCustomCols = customColumns.filter(
@@ -51,7 +54,7 @@ const LecturerInfoEditor = ({item, basePath}) => {
   ];
 
   const lecturerData = useSyllabusStore(
-    (state) => state.localBlocks[item.code]?.data?.reference_data ?? {},
+    (state) => state.localBlocks[item.code]?.data?.reference_data || EMPTY_OBJECT,
   );
 
   return (

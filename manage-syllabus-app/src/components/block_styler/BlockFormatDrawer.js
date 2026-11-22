@@ -125,26 +125,54 @@ export const BlockFormatDrawer = ({
         space_after_pt: 6,
       });
 
+  const effectiveTableSchema = useMemo(() => {
+    return block?.table_schema || block?.config?.table_schema || null;
+  }, [block]);
+
   const baseCols = useMemo(() => {
-    if (block?.block_type === "table" && Array.isArray(block.table_schema?.columns) && block.table_schema.columns.length > 0) {
-      return block.table_schema.columns.map((c, idx) => {
+    if (block?.block_type === "table" && Array.isArray(effectiveTableSchema?.columns) && effectiveTableSchema.columns.length > 0) {
+      const cols = [];
+      const hasRowTitle = Boolean(
+        effectiveTableSchema.firstColumnHeader ||
+        effectiveTableSchema.rows?.some((r) => r && "rowTitle" in r)
+      );
+      if (hasRowTitle) {
+        const rowHeader = effectiveTableSchema.firstColumnHeader || "Tiêu đề hàng";
+        cols.push(tableLabelOverrides.rowTitle || rowHeader);
+      }
+      effectiveTableSchema.columns.forEach((c, idx) => {
         const k = c.field || c.id || `col_${idx}`;
-        return tableLabelOverrides[k] || c.headerName || c.field || c.id || `Cột ${idx + 1}`;
+        cols.push(tableLabelOverrides[k] || c.headerName || c.field || c.id || `Cột ${idx + 1}`);
       });
+      return cols;
     }
     const defCols = DEFAULT_COLUMN_LABELS[tableCode];
     if (defCols) {
       return defCols.map((c) => tableLabelOverrides[c.key] || c.defaultLabel);
     }
     return TABLE_DEFAULT_COLUMNS[tableCode] || ["Cột 1", "Cột 2", "Cột 3"];
-  }, [block, tableCode, tableLabelOverrides]);
+  }, [block, effectiveTableSchema, tableCode, tableLabelOverrides]);
 
   const defaultCols = useMemo(() => {
-    if (block?.block_type === "table" && Array.isArray(block.table_schema?.columns) && block.table_schema.columns.length > 0) {
-      return block.table_schema.columns.map((c, idx) => ({
-        key: c.field || c.id || `col_${idx}`,
-        defaultLabel: c.headerName || c.field || `Cột ${idx + 1}`,
-      }));
+    if (block?.block_type === "table" && Array.isArray(effectiveTableSchema?.columns) && effectiveTableSchema.columns.length > 0) {
+      const cols = [];
+      const hasRowTitle = Boolean(
+        effectiveTableSchema.firstColumnHeader ||
+        effectiveTableSchema.rows?.some((r) => r && "rowTitle" in r)
+      );
+      if (hasRowTitle) {
+        cols.push({
+          key: "rowTitle",
+          defaultLabel: effectiveTableSchema.firstColumnHeader || "Tiêu đề hàng",
+        });
+      }
+      effectiveTableSchema.columns.forEach((c, idx) => {
+        cols.push({
+          key: c.field || c.id || `col_${idx}`,
+          defaultLabel: c.headerName || c.field || `Cột ${idx + 1}`,
+        });
+      });
+      return cols;
     }
     if (DEFAULT_COLUMN_LABELS[tableCode]) {
       return DEFAULT_COLUMN_LABELS[tableCode];
@@ -159,7 +187,7 @@ export const BlockFormatDrawer = ({
       key: `col_${idx}`,
       defaultLabel: label,
     }));
-  }, [block, tableCode, baseCols]);
+  }, [block, effectiveTableSchema, tableCode, baseCols]);
 
   const tableCustomCols = useMemo(
     () => (draftCustomColumns || []).filter((col) => Boolean(col.table_code && col.table_code === tableCode)),
@@ -283,7 +311,7 @@ export const BlockFormatDrawer = ({
         default_value: c.default_value,
         level: c.level,
       })),
-      label_overrides: { [tableCode]: tableLabelOverrides },
+      label_overrides: tableLabelOverrides,
     });
   };
 

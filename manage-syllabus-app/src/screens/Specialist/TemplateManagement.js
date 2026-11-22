@@ -221,15 +221,17 @@ const TemplateManagement = () => {
             title="Nhân bản"
             onClick={() => handleClone(record.id)}
           />
-          {record.is_active === false && (
-            <Button
-              type="text"
-              className="text-green-600"
-              icon={<CheckCircleOutlined />}
-              title="Ban hành"
-              onClick={() => handlePublish(record.id, record)}
-            />
-          )}
+          <Button
+            type="text"
+            className={record.is_active ? "text-gray-300 cursor-not-allowed" : "text-green-600"}
+            icon={<CheckCircleOutlined />}
+            title={record.is_active ? "Mẫu đề cương này đã được ban hành" : "Ban hành"}
+            disabled={record.is_active}
+            onClick={() => {
+              if (record.is_active) return;
+              handlePublish(record.id, record);
+            }}
+          />
           <Button
             type="text"
             danger

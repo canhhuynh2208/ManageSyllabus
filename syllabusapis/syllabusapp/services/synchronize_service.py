@@ -91,6 +91,50 @@ redis_client = redis.StrictRedis(host='localhost', port=6379, db=0)
 
 class TemplateSyncService:
     @classmethod
+    def _sync_main_sections(cls, syllabus, tpl_mains):
+        valid_main_codes = [m.code for m in tpl_mains]
+        main_upsert_list = [
+            MainSection(
+                syllabus=syllabus, code=tpl_main.code,
+                name=tpl_main.name, position=tpl_main.position
+            ) for tpl_main in tpl_mains
+        ]
+        MainSection.objects.bulk_create(
+            main_upsert_list,
+            update_conflicts=True,
+            update_fields=['name', 'position']
+        )
+        MainSection.objects.filter(syllabus=syllabus).exclude(code__in=valid_main_codes).delete()
+
+    @classmethod
+    def _sync_sub_sections_for_main(cls, target_main, tpl_main, tpl_subs):
+        subs_in_main = [s for s in tpl_subs if s.main_section_id == tpl_main.id]
+        valid_codes = [s.code for s in subs_in_main]
+
+        for tpl_sub in subs_in_main:
+            sub_sec = SubSection.objects.filter(main_section=target_main, code=tpl_sub.code).first()
+            strategy = SYNC_STRATEGIES.get(tpl_sub.type, SubSectionSyncStrategy())
+            if not sub_sec:
+                strategy.create(target_main, tpl_sub)
+                continue
+            strategy.update(sub_sec, tpl_sub)
+
+        SubSection.objects.filter(main_section=target_main).exclude(code__in=valid_codes).delete()
+
+    @classmethod
+    def _sync_single_syllabus(cls, syllabus, tpl_mains, tpl_subs):
+        syllabus.revision += 1
+        syllabus.save(update_fields=['revision'])
+        cls._sync_main_sections(syllabus, tpl_mains)
+
+        existing_mains = {m.code: m for m in MainSection.objects.filter(syllabus=syllabus)}
+        for tpl_main in tpl_mains:
+            target_main = existing_mains.get(tpl_main.code)
+            if not target_main:
+                continue
+            cls._sync_sub_sections_for_main(target_main, tpl_main, tpl_subs)
+
+    @classmethod
     def sync(cls, template_instance):
         print(f"--- Start sync Template ID: {template_instance.id} ---")
         syllabuses = Syllabus.objects.filter(template=template_instance)
@@ -98,43 +142,7 @@ class TemplateSyncService:
         tpl_subs = list(TemplateSubSection.objects.filter(main_section__in=tpl_mains))
 
         for syllabus in syllabuses:
-            syllabus.revision += 1
-            syllabus.save(update_fields=['revision'])
-            valid_main_codes = [m.code for m in tpl_mains]
-
-            main_upsert_list = [
-                MainSection(
-                    syllabus=syllabus, code=tpl_main.code,
-                    name=tpl_main.name, position=tpl_main.position
-                ) for tpl_main in tpl_mains
-            ]
-
-            MainSection.objects.bulk_create(
-                main_upsert_list,
-                update_conflicts=True,
-                update_fields=['name', 'position']
-            )
-
-            MainSection.objects.filter(syllabus=syllabus).exclude(code__in=valid_main_codes).delete()
-
-            valid_sub_codes = [s.code for s in tpl_subs]
-            existing_mains = {m.code: m for m in MainSection.objects.filter(syllabus=syllabus)}
-
-            for tpl_sub in tpl_subs:
-                target_main = existing_mains.get(tpl_sub.main_section.code)
-                if not target_main:
-                    continue
-
-                sub_sec = SubSection.objects.filter(main_section=target_main, code=tpl_sub.code).first()
-                strategy = SYNC_STRATEGIES.get(tpl_sub.type, SubSectionSyncStrategy())
-
-                if not sub_sec:
-                    strategy.create(target_main, tpl_sub)
-                else:
-                    strategy.update(sub_sec, tpl_sub)
-
-            SubSection.objects.filter(main_section__in=existing_mains.values()).exclude(
-                code__in=valid_sub_codes).delete()
+            cls._sync_single_syllabus(syllabus, tpl_mains, tpl_subs)
 
         print("--- Sync completed ---")
         redis_client.publish('syllabus_sync_channel', json.dumps({

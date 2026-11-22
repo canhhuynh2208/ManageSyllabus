@@ -159,6 +159,14 @@ const MainSectionForm = ({syllabusId, mainSection, isApproved = false}) => {
         const newRevision = res.data?.revision;
         const savedCodes = dirtyBlocksInCard.map((block) => block.data.code);
         markSaved(newRevision, savedCodes);
+        if (mainSection?.sub_sections) {
+          const savedCodeSet = new Set(savedCodes);
+          mainSection.sub_sections.forEach((sub) => {
+            if (savedCodeSet.has(sub.code)) {
+              sub.requires_update = false;
+            }
+          });
+        }
         await savePendingCustomValues(syllabusId);
       }
     } catch (error) {

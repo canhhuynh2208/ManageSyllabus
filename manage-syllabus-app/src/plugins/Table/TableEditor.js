@@ -107,11 +107,15 @@ const AgGridTableInput = ({value, onChange, firstColumnHeader, tableName}) => {
 
   const onGridReady = useCallback((params) => {
     gridApiRef.current = params.api;
-    params.api?.sizeColumnsToFit();
+    window.requestAnimationFrame(() => {
+      params.api?.sizeColumnsToFit();
+    });
   }, []);
 
   const onGridSizeChanged = useCallback((params) => {
-    params?.api?.sizeColumnsToFit();
+    window.requestAnimationFrame(() => {
+      params?.api?.sizeColumnsToFit();
+    });
   }, []);
 
   const updateCell = useCallback(
@@ -298,14 +302,16 @@ const AgGridTableInput = ({value, onChange, firstColumnHeader, tableName}) => {
   );
 };
 
+const EMPTY_SCHEMA = {columns: [], rows: []};
+
 const TableEditor = ({item, basePath}) => {
   const tablePath = [...basePath, "table_schema"];
   const tableSchema = useSyllabusStore(
     (state) =>
-      state.localBlocks[item.code]?.data?.table_schema ?? {
-        columns: [],
-        rows: [],
-      },
+      state.localBlocks[item.code]?.data?.table_schema || EMPTY_SCHEMA,
+  );
+  const requiresUpdate = useSyllabusStore(
+    (state) => Boolean(state.localBlocks[item.code]?.data?.requires_update ?? item.requires_update),
   );
 
   const updateLocalBlock = useSyllabusStore((state) => state.updateLocalBlock);
@@ -352,7 +358,7 @@ const TableEditor = ({item, basePath}) => {
   }
 
   return (
-    <UpdateRequireWrapper isRequired={item.requires_update}>
+    <UpdateRequireWrapper isRequired={requiresUpdate}>
       <Form.Item name={tablePath} label={CustomLabel} style={{marginBottom: 0}}>
         <AgGridTableInput
           firstColumnHeader={firstColumnHeader}

@@ -46,6 +46,65 @@ export const useSyllabusStore = create((set, get) => ({
     });
   },
 
+  mergeTemplateSync: (serverRevision, mainSections) => {
+    set((state) => {
+      const nextSnapshots = { ...state.serverSnapshot };
+      const nextLocalBlocks = { ...state.localBlocks };
+      const validCodes = new Set();
+
+      mainSections.forEach((mainSec) => {
+        mainSec.sub_sections.forEach((sub) => {
+          const code = sub.code;
+          validCodes.add(code);
+          const blockData = { ...sub, main_section_id: mainSec.id };
+          nextSnapshots[code] = cloneDeep(blockData);
+
+          const existingLocal = state.localBlocks[code];
+          if (!existingLocal) {
+            nextLocalBlocks[code] = {
+              data: cloneDeep(blockData),
+              isDirty: false,
+              dirtyFields: [],
+            };
+            return;
+          }
+
+          if (existingLocal.isDirty) {
+            nextLocalBlocks[code] = {
+              ...existingLocal,
+              data: {
+                ...existingLocal.data,
+                position: sub.position,
+                name: sub.name,
+                place_holder: sub.place_holder,
+                main_section_id: mainSec.id,
+              },
+            };
+            return;
+          }
+
+          nextLocalBlocks[code] = {
+            data: cloneDeep(blockData),
+            isDirty: false,
+            dirtyFields: [],
+          };
+        });
+      });
+
+      Object.keys(nextLocalBlocks).forEach((code) => {
+        if (validCodes.has(code)) return;
+        delete nextLocalBlocks[code];
+        delete nextSnapshots[code];
+      });
+
+      return {
+        revision: serverRevision,
+        serverSnapshot: nextSnapshots,
+        localBlocks: nextLocalBlocks,
+      };
+    });
+  },
+
   updateLocalBlock: (code, changedFields) => {
     set((state) => {
       const existingLocal = state.localBlocks[code];
@@ -155,6 +214,9 @@ export const useSyllabusStore = create((set, get) => ({
         if (nextLocalBlocks[code]) {
           nextLocalBlocks[code].isDirty = false;
           nextLocalBlocks[code].dirtyFields = [];
+          if (nextLocalBlocks[code].data) {
+            nextLocalBlocks[code].data.requires_update = false;
+          }
           nextServerSnapshot[code] = cloneDeep(nextLocalBlocks[code].data);
         }
         nextConflicts = nextConflicts.filter((c) => c !== code);

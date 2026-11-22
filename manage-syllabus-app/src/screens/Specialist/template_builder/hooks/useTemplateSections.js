@@ -6,8 +6,14 @@ export const useTemplateSections = (
   setSections,
   templateMeta,
   setTemplateMeta,
-  autoSaveSections,
+  onMarkDirty,
 ) => {
+  const markDirty = () => {
+    if (typeof onMarkDirty === "function") {
+      onMarkDirty();
+    }
+  };
+
   const handleMainDragEnd = (activeId, overId) => {
     const oldIndex = sections.findIndex((s) => s.id === activeId);
     const newIndex = sections.findIndex((s) => s.id === overId);
@@ -18,7 +24,7 @@ export const useTemplateSections = (
       position: idx + 1,
     }));
     setSections(reordered);
-    autoSaveSections(reordered);
+    markDirty();
   };
 
   const handleSubDragEnd = (activeId, overId) => {
@@ -38,7 +44,7 @@ export const useTemplateSections = (
       s.id === section.id ? { ...s, sub_sections: reorderedSubs } : s,
     );
     setSections(updatedSections);
-    autoSaveSections(updatedSections);
+    markDirty();
   };
 
   const handleDragEnd = (event) => {
@@ -56,7 +62,7 @@ export const useTemplateSections = (
   const handleAddMainSection = (newSection) => {
     const nextSections = [...sections, newSection];
     setSections(nextSections);
-    autoSaveSections(nextSections);
+    markDirty();
     message.success(`Đã thêm Phần lớn: ${newSection.name}`);
   };
 
@@ -65,17 +71,16 @@ export const useTemplateSections = (
       .filter((s) => s.id !== sectionId)
       .map((s, idx) => ({ ...s, position: idx + 1 }));
     setSections(nextSections);
-    autoSaveSections(nextSections);
+    markDirty();
     message.success("Đã xóa Phần lớn.");
   };
 
-  const handleUpdateSectionName = (sectionId, newName, shouldAutoSave = true) => {
+  const handleUpdateSectionName = (sectionId, newName) => {
     const nextSections = sections.map((s) =>
       s.id === sectionId ? { ...s, name: newName } : s,
     );
     setSections(nextSections);
-    if (!shouldAutoSave) return;
-    autoSaveSections(nextSections);
+    markDirty();
   };
 
   const handleAddSubSection = (sectionId, newSub) => {
@@ -84,7 +89,7 @@ export const useTemplateSections = (
       return { ...sec, sub_sections: [...(sec.sub_sections || []), newSub] };
     });
     setSections(nextSections);
-    autoSaveSections(nextSections);
+    markDirty();
     message.success(`Đã thêm mục con: ${newSub.name}`);
   };
 
@@ -96,11 +101,11 @@ export const useTemplateSections = (
       return { ...sec, sub_sections: renumbered };
     });
     setSections(nextSections);
-    autoSaveSections(nextSections);
+    markDirty();
     message.success("Đã xóa mục con.");
   };
 
-  const handleUpdateSubName = (sectionId, subId, newName, shouldAutoSave = true) => {
+  const handleUpdateSubName = (sectionId, subId, newName) => {
     const nextSections = sections.map((sec) => {
       if (sec.id !== sectionId) return sec;
       const updatedSubs = (sec.sub_sections || []).map((sub) => {
@@ -110,14 +115,13 @@ export const useTemplateSections = (
       return { ...sec, sub_sections: updatedSubs };
     });
     setSections(nextSections);
-    if (!shouldAutoSave) return;
-    autoSaveSections(nextSections);
+    markDirty();
   };
 
   const handleUpdateTemplateName = (newName) => {
     const updatedMeta = { ...templateMeta, name: newName };
     setTemplateMeta(updatedMeta);
-    autoSaveSections(sections, updatedMeta);
+    markDirty();
     message.success("Đã cập nhật tên đề cương mẫu.");
   };
 

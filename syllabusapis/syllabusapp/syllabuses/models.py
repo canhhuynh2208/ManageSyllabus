@@ -556,7 +556,13 @@ def on_template_activated(sender, instance, created, **kwargs):
     Observer lắng nghe sự kiện: Kích hoạt đồng bộ khi Template được lưu
     và cờ is_active = True.
     """
-    if instance.is_active:
+    if not instance.is_active:
+        return
+    update_fields = kwargs.get('update_fields')
+    if update_fields:
+        ignored_fields = {'block_layout', 'file_clean', 'layout_published_at'}
+        if set(update_fields).issubset(ignored_fields):
+            return
 
-        from services.synchronize_service import TemplateSyncService
-        TemplateSyncService.sync(instance)
+    from services.synchronize_service import TemplateSyncService
+    TemplateSyncService.sync(instance)

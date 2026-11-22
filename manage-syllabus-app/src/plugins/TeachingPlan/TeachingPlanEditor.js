@@ -8,6 +8,7 @@ import {WarningAlert} from "../../components/common";
 const {TextArea} = Input;
 const {Panel} = Collapse;
 const EMPTY_ARRAY = [];
+const EMPTY_OBJECT = {};
 
 const SessionContent = ({
   session,
@@ -16,10 +17,10 @@ const SessionContent = ({
   materialOptions,
   onChange,
 }) => {
-  const labelOverrides = useSyllabusStore((state) => state.labelOverrides) || {};
-  const scheduleLabels = labelOverrides.teaching_schedule || {};
-  const customColumns = useSyllabusStore((state) => state.customColumns) || [];
-  const customValues = useSyllabusStore((state) => state.customValues) || {};
+  const labelOverrides = useSyllabusStore((state) => state.labelOverrides) || EMPTY_OBJECT;
+  const scheduleLabels = labelOverrides.teaching_schedule || EMPTY_OBJECT;
+  const customColumns = useSyllabusStore((state) => state.customColumns) || EMPTY_ARRAY;
+  const customValues = useSyllabusStore((state) => state.customValues) || EMPTY_OBJECT;
   const updateCustomValue = useSyllabusStore((state) => state.updateCustomValue);
 
   const scheduleCustomCols = customColumns.filter(
@@ -438,7 +439,7 @@ const TeachingPlanEditor = ({item, basePath}) => {
 
     updateLocalBlock(item.code, {reference_data: syncedData});
     hasInitializedRef.current = true;
-  }, [scheduleGroupOptions, referenceData, item.code, updateLocalBlock]);
+  }, [scheduleGroupOptions, item.code, updateLocalBlock]);
 
   const handleAddSession = (groupIdx) => {
     const nextData = [...referenceData];

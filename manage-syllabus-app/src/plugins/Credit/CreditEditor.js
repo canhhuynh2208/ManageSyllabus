@@ -29,15 +29,18 @@ const STANDARD_FIELDS = [
   },
 ];
 
+const EMPTY_OBJECT = {};
+const EMPTY_ARRAY = [];
+
 const CreditEditor = ({item}) => {
   const creditData = useSyllabusStore(
-    (state) => state.localBlocks[item.code]?.data?.reference_data ?? {},
+    (state) => state.localBlocks[item.code]?.data?.reference_data || EMPTY_OBJECT,
   );
   const updateLocalBlock = useSyllabusStore((state) => state.updateLocalBlock);
   const labelOverrides =
-    useSyllabusStore((state) => state.labelOverrides) || {};
-  const customColumns = useSyllabusStore((state) => state.customColumns) || [];
-  const customValues = useSyllabusStore((state) => state.customValues) || {};
+    useSyllabusStore((state) => state.labelOverrides) || EMPTY_OBJECT;
+  const customColumns = useSyllabusStore((state) => state.customColumns) || EMPTY_ARRAY;
+  const customValues = useSyllabusStore((state) => state.customValues) || EMPTY_OBJECT;
   const updateCustomValue = useSyllabusStore(
     (state) => state.updateCustomValue,
   );

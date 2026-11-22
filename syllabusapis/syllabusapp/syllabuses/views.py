@@ -12,9 +12,7 @@ logger = logging.getLogger(__name__)
 from datetime import datetime
 import io
 
-import jwt
 import redis
-import requests
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -38,7 +36,6 @@ from handlers.block_style_renderer import BlockStyleDocxRenderer
 from handlers.shell_renderer import ShellDocxRenderer
 from services.notify_service import NotifyService
 from services.user_service import UserService
-from syllabusapp.settings import ONLYOFFICE_JWT_SECRET
 from syllabuses import perms
 from syllabuses.filters import (
     FacultyFilter,
@@ -679,104 +676,6 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         serializer = self.get_serializer(new_template)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-    ONLYOFFICE_JWT_SECRET = getattr(settings, 'ONLYOFFICE_JWT_SECRET', 'my_super_secret_jwt_key_syllabus_2026')
-
-    @action(methods=['get'], detail=True, url_path='onlyoffice-config')
-    def onlyoffice_config(self, request, pk=None):
-        template = self.get_object()
-        if not template.file:
-            return Response({"error": "Template chưa có file docx"}, status=status.HTTP_400_BAD_REQUEST)
-
-        docker_host = "http://host.docker.internal:8000"
-        file_url = f"{docker_host}{template.file.url}"
-
-        base_callback_path = request.build_absolute_uri(request.path).replace('onlyoffice-config/',
-                                                                              'onlyoffice-callback/')
-        callback_url = base_callback_path.replace(request.get_host(), "host.docker.internal:8000")
-
-        doc_key = f"template_{template.id}_{int(template.updated_at.timestamp())}"
-
-        config = {
-            "document": {
-                "fileType": "docx",
-                "key": doc_key,
-                "title": f"{template.name}.docx",
-                "url": file_url,
-                "permissions": {
-                    "download": True,
-                    "edit": True,
-                    "print": True,
-                    "review": False,
-                    "chat": False,
-                    "fillForms": True
-                }
-            },
-            "documentType": "word",
-            "editorConfig": {
-                "mode": "edit",
-                "lang": "vi",
-                "callbackUrl": callback_url,
-                "user": {
-                    "id": str(request.user.id) if request.user.is_authenticated else "specialist_1",
-                    "name": request.user.username if request.user.is_authenticated else "Specialist"
-                },
-                "customization": {
-                    "autosave": True,
-                    "forcesave": True,
-                    "comments": False,
-                    "plugins": True
-                },
-                "plugins": {
-                    "autostart": [
-                        "asc.{D4E8B0E1-5B3F-4A9A-90D1-2B4C5F7A9D10}"
-                    ]
-                }
-            }
-        }
-
-        token = jwt.encode(config, self.ONLYOFFICE_JWT_SECRET, algorithm="HS256")
-        config["token"] = token
-
-        return Response(config)
-    @action(
-        methods=['post'],
-        detail=True,
-        url_path='onlyoffice-callback',
-        authentication_classes=[],
-        permission_classes=[AllowAny]
-    )
-    def onlyoffice_callback(self, request, pk=None):
-        template = self.get_object()
-        try:
-            body = json.loads(request.body.decode('utf-8'))
-        except Exception:
-            return JsonResponse({"error": 0})
-
-        status_code = body.get('status')
-        if status_code in [2, 6]:
-            download_url = body.get('url')
-            if download_url:
-                download_token = body.get('token')
-                headers = {}
-                if download_token:
-                    headers["Authorization"] = f"Bearer {download_token}"
-                elif self.ONLYOFFICE_JWT_SECRET:
-                    gen_token = jwt.encode({"payload": {}}, self.ONLYOFFICE_JWT_SECRET, algorithm="HS256")
-                    headers["Authorization"] = f"Bearer {gen_token}"
-
-                try:
-                    resp = requests.get(download_url, headers=headers, stream=True, timeout=15)
-                    if resp.status_code == 200:
-                        with open(template.file.path, 'wb') as f:
-                            for chunk in resp.iter_content(chunk_size=8192):
-                                f.write(chunk)
-                        template.updated_at = timezone.now()
-                        template.save()
-                except Exception as e:
-                    print(f"Lỗi tải file callback: {e}")
-
-        return JsonResponse({"error": 0})
-
     @action(detail=True, methods=['get'], url_path='control-fields')
     def get_control_fields(self, request, pk=None):
         """
@@ -958,10 +857,6 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         serializer.save(template=template, column_key=key)
-        NotifyService.notify_template_updated(
-            template.id, template.name,
-            label_overrides=(template.block_layout or {}).get('label_overrides', {})
-        )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['get', 'patch'], url_path='header-footer')
@@ -1365,6 +1260,48 @@ class TemplateBlockView(viewsets.ModelViewSet):
             })
         return updated_result
 
+    @staticmethod
+    def _save_block_label_overrides(block, table_code: str, label_overrides: dict) -> None:
+        if not label_overrides or not isinstance(label_overrides, dict):
+            return
+        tpl = block.template
+        layout = dict(tpl.block_layout or {})
+        all_overrides = dict(layout.get("label_overrides") or {})
+        clean = dict(label_overrides)
+        while any(isinstance(k, str) and k.lower() == table_code.lower() for k in clean.keys()):
+            for k in list(clean.keys()):
+                if isinstance(k, str) and k.lower() == table_code.lower() and isinstance(clean[k], dict):
+                    clean = dict(clean[k])
+                    break
+        all_overrides[table_code] = clean
+        layout["label_overrides"] = all_overrides
+        tpl.block_layout = layout
+        tpl.save(update_fields=["block_layout"])
+        TemplateBlockView._sync_custom_table_schema(block, table_code, clean)
+
+    @staticmethod
+    def _sync_custom_table_schema(block, table_code: str, clean_overrides: dict) -> None:
+        from syllabuses.models import TemplateTableSubSection
+        tpl_sub = TemplateTableSubSection.objects.filter(
+            main_section__template_id=block.template_id,
+            code=table_code,
+        ).first()
+        if not tpl_sub or not tpl_sub.table_schema:
+            return
+        sch = dict(tpl_sub.table_schema)
+        if "rowTitle" in clean_overrides:
+            sch["firstColumnHeader"] = clean_overrides["rowTitle"]
+        for c in sch.get("columns", []):
+            cid = c.get("field") or c.get("id")
+            if cid and cid in clean_overrides:
+                c["headerName"] = clean_overrides[cid]
+        tpl_sub.table_schema = sch
+        tpl_sub.save(update_fields=["table_schema"])
+        b_cfg = dict(block.config or {})
+        b_cfg["table_schema"] = sch
+        block.config = b_cfg
+        block.save(update_fields=["config"])
+
     @action(detail=True, methods=['post'], url_path='batch-save')
     def batch_save(self, request, pk=None, template_id=None):
         block = self.get_object()
@@ -1395,23 +1332,10 @@ class TemplateBlockView(viewsets.ModelViewSet):
                 block.save()
 
                 if label_overrides is not None:
-                    tpl = block.template
-                    layout = dict(tpl.block_layout or {})
-                    all_overrides = dict(layout.get("label_overrides") or {})
-                    all_overrides[table_code] = label_overrides
-                    layout["label_overrides"] = all_overrides
-                    tpl.block_layout = layout
-                    tpl.save(update_fields=["block_layout"])
+                    self._save_block_label_overrides(block, table_code, label_overrides)
 
                 updated = self._update_batch_custom_columns(block.template_id, updated_cols)
                 created = self._create_batch_custom_columns(block.template_id, table_code, existing_count, new_cols)
-
-            if label_overrides is not None or created or updated:
-                NotifyService.notify_template_updated(
-                    block.template_id,
-                    block.template.name,
-                    label_overrides=(block.template.block_layout or {}).get("label_overrides", {})
-                )
 
             return Response({
                 "block": TemplateBlockSerializer(block).data,
@@ -1445,23 +1369,11 @@ class CustomColumnView(viewsets.ModelViewSet):
         return qs.order_by('table_code', 'position')
 
     def perform_destroy(self, instance):
-        template = instance.template
         instance.is_active = False
         instance.save(update_fields=['is_active'])
-        if template:
-            NotifyService.notify_template_updated(
-                template.id, template.name,
-                label_overrides=(template.block_layout or {}).get('label_overrides', {})
-            )
 
     def perform_update(self, serializer):
-        instance = serializer.save()
-        template = instance.template
-        if template:
-            NotifyService.notify_template_updated(
-                template.id, template.name,
-                label_overrides=(template.block_layout or {}).get('label_overrides', {})
-            )
+        serializer.save()
 
 class FacultyView(mixins.ListModelMixin,
                mixins.CreateModelMixin,

@@ -1266,16 +1266,29 @@ class TemplateMainSectionSerializer(serializers.ModelSerializer):
         fields = ['id', 'name','code', 'position', 'sub_sections']
 
 class TemplateSyllabusBasicSerializer(serializers.ModelSerializer):
+    status = serializers.SerializerMethodField()
+
     class Meta:
         model = TemplateSyllabus
-        fields = ['id', 'name', 'version', 'is_active']
+        fields = ['id', 'name', 'version', 'is_active', 'layout_published_at', 'status']
+
+    def get_status(self, obj):
+        if obj.is_active or obj.layout_published_at:
+            return "Published"
+        return "Draft"
 
 class TemplateSyllabusSerializer(serializers.ModelSerializer):
     main_sections = TemplateMainSectionSerializer(many=True)
+    status = serializers.SerializerMethodField()
 
     class Meta:
         model = TemplateSyllabus
-        fields = ['id', 'name', 'version', 'is_active', 'main_sections']
+        fields = ['id', 'name', 'version', 'is_active', 'layout_published_at', 'status', 'main_sections']
+
+    def get_status(self, obj):
+        if obj.is_active or obj.layout_published_at:
+            return "Published"
+        return "Draft"
 
     def _clean_id(self, item_id):
         if isinstance(item_id, str) and not item_id.isdigit():

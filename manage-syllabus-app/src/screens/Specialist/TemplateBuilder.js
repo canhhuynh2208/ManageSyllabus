@@ -115,7 +115,7 @@ const TemplateBuilder = () => {
     return map;
   }, [blocks]);
 
-  const autoSaveSections = async (nextSections, customMeta = null) => {
+  const saveSectionsToServer = async (nextSections, customMeta = null) => {
     if (!id) return;
     try {
       setSyncStatus("syncing");
@@ -138,8 +138,12 @@ const TemplateBuilder = () => {
       }
     } catch {
       setSyncStatus("error");
-      message.error("Lỗi tự động lưu cấu trúc đề cương!");
+      message.error("Lỗi khi lưu cấu trúc đề cương mẫu!");
     }
+  };
+
+  const handleMarkDirty = () => {
+    setSyncStatus("unsaved");
   };
 
   const {
@@ -151,7 +155,7 @@ const TemplateBuilder = () => {
     handleRemoveSubSection,
     handleUpdateSubName,
     handleUpdateTemplateName,
-  } = useTemplateSections(sections, setSections, templateMeta, setTemplateMeta, autoSaveSections);
+  } = useTemplateSections(sections, setSections, templateMeta, setTemplateMeta, handleMarkDirty);
 
   const {
     previewUrl,
@@ -304,12 +308,14 @@ const TemplateBuilder = () => {
   const handleSaveManual = async () => {
     try {
       setActionLoading(true);
-      await autoSaveSections(sections);
+      await saveSectionsToServer(sections);
       if (id && blockLayout) {
         await TemplateStyleService.saveDraftStyle(id, blockLayout);
       }
+      setSyncStatus("synced");
       message.success("Đã lưu các thay đổi đề cương mẫu thành công!");
     } catch {
+      setSyncStatus("error");
       message.error("Lỗi khi lưu thay đổi đề cương mẫu.");
     } finally {
       setActionLoading(false);

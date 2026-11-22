@@ -116,7 +116,17 @@ export const useBlockDrawerHistory = ({
     setColumnWidthFormula(initFormula);
     const initAlignments = (block.config || {}).cell_alignments || {};
     setCellAlignments(initAlignments);
-    const existingLabels = blockLayout?.label_overrides?.[resolvedCode] || {};
+    let rawLabels = blockLayout?.label_overrides?.[resolvedCode] ||
+                    blockLayout?.label_overrides?.[resolvedCode?.toUpperCase?.()] ||
+                    blockLayout?.label_overrides?.[resolvedCode?.toLowerCase?.()] || {};
+    while (rawLabels && typeof rawLabels === "object") {
+      const nestedKey = Object.keys(rawLabels).find(
+        (k) => typeof k === "string" && k.toLowerCase() === resolvedCode?.toLowerCase()
+      );
+      if (!nestedKey || typeof rawLabels[nestedKey] !== "object") break;
+      rawLabels = rawLabels[nestedKey];
+    }
+    const existingLabels = rawLabels && typeof rawLabels === "object" ? rawLabels : {};
     setTableLabelOverrides({ ...existingLabels });
 
     const filtered = (customColumns || []).filter(

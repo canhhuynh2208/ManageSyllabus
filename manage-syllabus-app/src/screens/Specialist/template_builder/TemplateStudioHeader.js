@@ -19,6 +19,7 @@ import {
   UndoOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
+  ClockCircleOutlined,
   LoadingOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
@@ -27,20 +28,27 @@ const SyncStatusTag = ({ status }) => {
   if (status === "syncing") {
     return (
       <Tag color="blue" icon={<LoadingOutlined spin />}>
-        Đang đồng bộ ngầm...
+        Đang lưu...
+      </Tag>
+    );
+  }
+  if (status === "unsaved") {
+    return (
+      <Tag color="orange" icon={<ClockCircleOutlined />}>
+        Chưa lưu thay đổi
       </Tag>
     );
   }
   if (status === "error") {
     return (
       <Tag color="red" icon={<CloseCircleOutlined />}>
-        Lỗi đồng bộ
+        Lỗi lưu trữ
       </Tag>
     );
   }
   return (
     <Tag color="green" icon={<CheckCircleOutlined />}>
-      Đã tự động lưu
+      Đã lưu
     </Tag>
   );
 };
@@ -106,7 +114,7 @@ const TemplateStudioHeader = ({
                   : `v${version}`}
               </Tag>
             )}
-            {publishedAt ? (
+            {publishedAt || isActive ? (
               <Badge status="success" text="Đã ban hành" />
             ) : (
               <Badge status="warning" text="Bản nháp (Draft)" />
@@ -142,9 +150,11 @@ const TemplateStudioHeader = ({
           )}
 
           <Button
+            type={syncStatus === "unsaved" ? "primary" : "default"}
             icon={<SaveOutlined />}
             onClick={onSaveManual}
             loading={actionLoading}
+            className={syncStatus === "unsaved" ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}
           >
             Lưu thay đổi
           </Button>
@@ -155,15 +165,29 @@ const TemplateStudioHeader = ({
             okText="Đồng ý ban hành"
             cancelText="Hủy"
             onConfirm={onPublish}
+            disabled={Boolean(publishedAt || isActive)}
           >
-            <Button
-              type="primary"
-              className="bg-green-600 hover:bg-green-700"
-              icon={<SendOutlined />}
-              loading={actionLoading}
+            <Tooltip
+              title={
+                publishedAt || isActive
+                  ? "Đề cương mẫu này đã được ban hành."
+                  : "Ban hành đề cương mẫu cho toàn bộ hệ thống"
+              }
             >
-              Ban hành
-            </Button>
+              <Button
+                type="primary"
+                className={
+                  publishedAt || isActive
+                    ? "bg-gray-200 text-gray-400 border-gray-300 cursor-not-allowed"
+                    : "bg-green-600 hover:bg-green-700"
+                }
+                icon={<SendOutlined />}
+                loading={actionLoading}
+                disabled={Boolean(publishedAt || isActive)}
+              >
+                {publishedAt || isActive ? "Đã ban hành" : "Ban hành"}
+              </Button>
+            </Tooltip>
           </Popconfirm>
         </div>
       </div>

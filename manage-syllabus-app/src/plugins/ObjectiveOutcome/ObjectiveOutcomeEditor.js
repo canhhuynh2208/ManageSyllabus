@@ -199,18 +199,21 @@ const ObjectiveOutcomeItem = ({
   );
 };
 
+const EMPTY_ARRAY = [];
+const EMPTY_OBJECT = {};
+
 const ObjectiveOutcomeEditor = ({item, basePath}) => {
   const referenceData = useSyllabusStore(
-    (state) => state.localBlocks[item.code]?.data?.reference_data ?? [],
+    (state) => state.localBlocks[item.code]?.data?.reference_data || EMPTY_ARRAY,
   );
   const updateLocalBlock = useSyllabusStore((state) => state.updateLocalBlock);
-  const labelOverrides = useSyllabusStore((state) => state.labelOverrides) || {};
+  const labelOverrides = useSyllabusStore((state) => state.labelOverrides) || EMPTY_OBJECT;
   const labels =
     labelOverrides.objective_outcomes ||
     labelOverrides.objectives_and_outcomes ||
-    {};
-  const customColumns = useSyllabusStore((state) => state.customColumns) || [];
-  const customValues = useSyllabusStore((state) => state.customValues) || {};
+    EMPTY_OBJECT;
+  const customColumns = useSyllabusStore((state) => state.customColumns) || EMPTY_ARRAY;
+  const customValues = useSyllabusStore((state) => state.customValues) || EMPTY_OBJECT;
   const updateCustomValue = useSyllabusStore((state) => state.updateCustomValue);
 
   const [allPlos, setAllPlos] = useState([]);

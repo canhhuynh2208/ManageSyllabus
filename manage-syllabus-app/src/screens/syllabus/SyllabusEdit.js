@@ -33,6 +33,7 @@ import {resolveMediaUrl} from "../../utils/mediaUtils";
 const {Title} = Typography;
 
 const SyllabusEdit = () => {
+  const [notifyApi, notifyContextHolder] = notification.useNotification();
   const params = useParams();
   const syllabusId = params.syllabusId;
   const [loading, setLoading] = useState(true);
@@ -239,19 +240,21 @@ const SyllabusEdit = () => {
     }
   };
 
-  const loadSyllabusDetail = async (id) => {
+  const loadSyllabusDetail = async (id, isSync = false) => {
     try {
       setLoading(true);
       const res = await authApis().get(endpoints["syllabus-detail"](id));
       if (res.status === 200) {
-        const initData = useSyllabusStore.getState().initData;
-        const setLabelOverrides = useSyllabusStore.getState().setLabelOverrides;
-        const setCurrentSyllabus =
-          useSyllabusStore.getState().setCurrentSyllabus;
+        const store = useSyllabusStore.getState();
         const serverRevision = res.data.revision || 1;
-        initData(serverRevision, res.data.main_sections);
-        setLabelOverrides(res.data.label_overrides || {});
-        setCurrentSyllabus(res.data);
+        const isCurrentSyllabus = Number(store.currentSyllabus?.id) === Number(res.data.id);
+        if (isSync && isCurrentSyllabus) {
+          store.mergeTemplateSync(serverRevision, res.data.main_sections);
+        } else {
+          store.initData(serverRevision, res.data.main_sections);
+        }
+        store.setLabelOverrides(res.data.label_overrides || {});
+        store.setCurrentSyllabus(res.data);
         setSyllabusData(res.data);
         if (res.data.template) {
           const tplId =
@@ -275,20 +278,41 @@ const SyllabusEdit = () => {
     const eventSource = new EventSource(
       `${BASE_URL}${endpoints["sse/sync-stream/"]}`,
     );
+    const SYNC_NOTIFICATION_KEY = "template_sync_completed";
+
+    const handleReloadFromNotification = async () => {
+      notifyApi.destroy(SYNC_NOTIFICATION_KEY);
+      try {
+        await loadSyllabusDetail(syllabusId, true);
+        message.success("Đã làm mới dữ liệu đề cương thành công!");
+      } catch (err) {
+        console.error("Lỗi khi tải lại dữ liệu:", err);
+      }
+    };
 
     eventSource.onmessage = (event) => {
       if (!event?.data) return;
       const data = JSON.parse(event.data);
 
       if (data.action === "sync_completed") {
-        notification.info({
+        const currentTplId = templateIdRef.current;
+        if (
+          currentTplId &&
+          data.template_id &&
+          Number(currentTplId) !== Number(data.template_id)
+        ) {
+          return;
+        }
+
+        notifyApi.info({
+          key: SYNC_NOTIFICATION_KEY,
           message: "Template đã được cập nhật",
           description:
             "Chuyên viên vừa thay đổi cấu trúc Template. Vui lòng lưu các dữ liệu đang gõ và làm mới để xem thay đổi.",
           btn: (
             <Button
               type="primary"
-              onClick={() => loadSyllabusDetail(syllabusId)}
+              onClick={handleReloadFromNotification}
             >
               Tải lại dữ liệu ngay
             </Button>
@@ -314,7 +338,7 @@ const SyllabusEdit = () => {
         if (activeTplId) {
           loadCustomData(activeTplId);
         }
-        notification.info({
+        notifyApi.info({
           message: "Định dạng mẫu đề cương đã được cập nhật",
           description: `Chuyên viên vừa cập nhật mẫu "${data.template_name || ""}". Giao diện đã được tự động làm mới.`,
           duration: 5,
@@ -324,6 +348,7 @@ const SyllabusEdit = () => {
     };
 
     return () => {
+      notifyApi.destroy(SYNC_NOTIFICATION_KEY);
       eventSource.close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -347,6 +372,7 @@ const SyllabusEdit = () => {
       children: (
         <div className="pt-4 pb-6">
           <MainSectionForm
+            key={mainSection.id}
             syllabusId={syllabusId}
             mainSection={mainSection}
             isApproved={isReadOnly}
@@ -361,6 +387,7 @@ const SyllabusEdit = () => {
       className="p-3 sm:p-6"
       style={{background: "#f8fafb", minHeight: "calc(100vh - 76px)"}}
     >
+      {notifyContextHolder}
       <div style={{maxWidth: 1200, margin: "0 auto"}}>
         <div
           style={{

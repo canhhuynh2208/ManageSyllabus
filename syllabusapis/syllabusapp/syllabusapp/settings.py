@@ -89,8 +89,6 @@ DATABASES = {
         'HOST': ''
     }
 }
-ONLYOFFICE_DOCS_URL = 'http://localhost:8082/'
-ONLYOFFICE_JWT_SECRET = 'my_super_secret_jwt_key_syllabus_2026'
 
 DJANGO_INTERNAL_URL = 'http://host.docker.internal:8000'
 
