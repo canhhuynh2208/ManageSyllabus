@@ -10,11 +10,18 @@ const {Panel} = Collapse;
 const EMPTY_ARRAY = [];
 const EMPTY_OBJECT = {};
 
+const DEFAULT_ACTIVITY_TYPES = [
+  { id: 1, code: "offline", name: "HĐ trên lớp (Offline)", color: "text-blue-600" },
+  { id: 2, code: "online", name: "HĐ trực tuyến (Online)", color: "text-green-600" },
+  { id: 3, code: "self_study", name: "Tự học (Self-study)", color: "text-purple-600" },
+];
+
 const SessionContent = ({
   session,
   cloOptions,
   assessmentOptions,
   materialOptions,
+  activityTypes = DEFAULT_ACTIVITY_TYPES,
   onChange,
 }) => {
   const labelOverrides = useSyllabusStore((state) => state.labelOverrides) || EMPTY_OBJECT;
@@ -27,29 +34,78 @@ const SessionContent = ({
     (c) => c.table_code === "teaching_schedule" && c.is_active !== false,
   );
 
-  const activityFields = [
-    {
-      key: "offline",
-      title: scheduleLabels.col_offline || "HĐ trên lớp (Offline)",
-      titleColor: "text-blue-600",
-      activityField: "offline_activity",
-      hoursField: "offline_hours",
-    },
-    {
-      key: "online",
-      title: scheduleLabels.col_online || "HĐ trực tuyến (Online)",
-      titleColor: "text-green-600",
-      activityField: "online_activity",
-      hoursField: "online_hours",
-    },
-    {
-      key: "self_study",
-      title: scheduleLabels.col_self || "Tự học",
-      titleColor: "text-purple-600",
-      activityField: "self_study_activity",
-      hoursField: "self_study_hours",
-    },
-  ];
+  const effectiveActivityTypes = activityTypes.length > 0 ? activityTypes : DEFAULT_ACTIVITY_TYPES;
+
+  const getActivityVal = (typeCode, typeId, field) => {
+    if (Array.isArray(session.session_activities)) {
+      const found = session.session_activities.find(
+        (a) => a.activity_type_id === typeId || a.type_code === typeCode || a.activity_type?.code === typeCode
+      );
+      if (found && found[field] !== undefined) {
+        return found[field];
+      }
+    }
+    if (typeCode === "offline") {
+      return field === "activity" ? (session.offline_activity ?? "") : (session.offline_hours ?? 0);
+    }
+    if (typeCode === "online") {
+      return field === "activity" ? (session.online_activity ?? "") : (session.online_hours ?? 0);
+    }
+    if (typeCode === "self_study") {
+      return field === "activity" ? (session.self_study_activity ?? "") : (session.self_study_hours ?? 0);
+    }
+    return field === "activity" ? "" : 0;
+  };
+
+  const handleActivityChange = (typeCode, typeId, field, val) => {
+    const currentActs = Array.isArray(session.session_activities)
+      ? [...session.session_activities]
+      : [];
+
+    const existingIdx = currentActs.findIndex(
+      (a) => a.activity_type_id === typeId || a.type_code === typeCode || a.activity_type?.code === typeCode
+    );
+
+    let nextActs;
+    if (existingIdx >= 0) {
+      nextActs = currentActs.map((act, idx) => {
+        if (idx !== existingIdx) return act;
+        return {
+          ...act,
+          activity_type_id: typeId,
+          type_code: typeCode,
+          [field]: val,
+        };
+      });
+    } else {
+      nextActs = [
+        ...currentActs,
+        {
+          activity_type_id: typeId,
+          type_code: typeCode,
+          activity: field === "activity" ? val : "",
+          hours: field === "hours" ? val : 0,
+        },
+      ];
+    }
+
+    const updated = {
+      ...session,
+      session_activities: nextActs,
+    };
+    if (typeCode === "offline") {
+      if (field === "activity") updated.offline_activity = val;
+      if (field === "hours") updated.offline_hours = val;
+    } else if (typeCode === "online") {
+      if (field === "activity") updated.online_activity = val;
+      if (field === "hours") updated.online_hours = val;
+    } else if (typeCode === "self_study") {
+      if (field === "activity") updated.self_study_activity = val;
+      if (field === "hours") updated.self_study_hours = val;
+    }
+
+    onChange(updated);
+  };
 
   const handleFieldChange = (field, val) => {
     onChange({
@@ -119,41 +175,48 @@ const SessionContent = ({
       </Row>
 
       <Row gutter={16} className="mt-4">
-        {activityFields.map((item) => (
-          <Col span={8} key={item.key}>
-            <div className="bg-white border border-gray-200 p-3 rounded-lg shadow-sm">
-              <div
-                className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${item.titleColor}`}
-              >
-                {item.title}
-              </div>
-              <TextArea
-                autoSize={{minRows: 2, maxRows: 4}}
-                placeholder="Mô tả hoạt động..."
-                className="rounded-md text-sm bg-gray-50/50 mb-3"
-                value={session[item.activityField] ?? ""}
-                onChange={(e) =>
-                  handleFieldChange(item.activityField, e.target.value)
-                }
-              />
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold text-gray-500 uppercase whitespace-nowrap">
-                  Số giờ:
-                </span>
-                <InputNumber
-                  min={0}
-                  step={0.5}
-                  className="w-full rounded-md"
-                  placeholder="0"
-                  value={session[item.hoursField] ?? 0}
-                  onChange={(val) =>
-                    handleFieldChange(item.hoursField, Number(val || 0))
+        {effectiveActivityTypes.map((item) => {
+          const colSpan = Math.max(8, Math.floor(24 / effectiveActivityTypes.length));
+          const currentActivity = getActivityVal(item.code, item.id, "activity");
+          const currentHours = getActivityVal(item.code, item.id, "hours");
+          const customTitle = scheduleLabels[`col_${item.code}`] || item.name;
+
+          return (
+            <Col span={colSpan} key={item.code || item.id}>
+              <div className="bg-white border border-gray-200 p-3 rounded-lg shadow-sm">
+                <div
+                  className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${item.color || "text-blue-600"}`}
+                >
+                  {customTitle}
+                </div>
+                <TextArea
+                  autoSize={{minRows: 2, maxRows: 4}}
+                  placeholder="Mô tả hoạt động..."
+                  className="rounded-md text-sm bg-gray-50/50 mb-3"
+                  value={currentActivity}
+                  onChange={(e) =>
+                    handleActivityChange(item.code, item.id, "activity", e.target.value)
                   }
                 />
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold text-gray-500 uppercase whitespace-nowrap">
+                    Số giờ:
+                  </span>
+                  <InputNumber
+                    min={0}
+                    step={0.5}
+                    className="w-full rounded-md"
+                    placeholder="0"
+                    value={currentHours}
+                    onChange={(val) =>
+                      handleActivityChange(item.code, item.id, "hours", Number(val || 0))
+                    }
+                  />
+                </div>
               </div>
-            </div>
-          </Col>
-        ))}
+            </Col>
+          );
+        })}
       </Row>
 
       <div className="border-t border-gray-100 mt-5 pt-4">
@@ -240,6 +303,7 @@ const ScheduleGroupCard = ({
   cloOptions,
   assessmentOptions,
   materialOptions,
+  activityTypes,
   onAddSession,
   onUpdateSession,
   onRemoveSession,
@@ -296,6 +360,7 @@ const ScheduleGroupCard = ({
                     cloOptions={cloOptions}
                     assessmentOptions={assessmentOptions}
                     materialOptions={materialOptions}
+                    activityTypes={activityTypes}
                     onChange={(updated) => onUpdateSession(sIdx, updated)}
                   />
                 </Panel>
@@ -320,6 +385,7 @@ const ScheduleGroupCard = ({
 
 const TeachingPlanEditor = ({item, basePath}) => {
   const [scheduleGroupOptions, setScheduleGroupOptions] = useState([]);
+  const [activityTypes, setActivityTypes] = useState(DEFAULT_ACTIVITY_TYPES);
   const hasInitializedRef = useRef(false);
 
   const referenceData = useSyllabusStore(
@@ -388,6 +454,15 @@ const TeachingPlanEditor = ({item, basePath}) => {
       .get(endpoints["schedule-groups"])
       .then((res) => setScheduleGroupOptions(res.data || []))
       .catch(console.error);
+
+    authApis()
+      .get(endpoints["teaching-activity-types"])
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          setActivityTypes(res.data);
+        }
+      })
+      .catch(console.error);
   }, []);
 
   useEffect(() => {
@@ -446,9 +521,18 @@ const TeachingPlanEditor = ({item, basePath}) => {
     const group = {...nextData[groupIdx]};
     const currentSessions = group.teaching_sessions || [];
 
+    const dynamicActs = activityTypes.map((t) => ({
+      activity_type_id: t.id,
+      type_code: t.code,
+      type_name: t.name,
+      activity: "",
+      hours: 0,
+    }));
+
     const newSession = {
       session_no: currentSessions.length + 1,
       content: "",
+      session_activities: dynamicActs,
       offline_activity: "",
       offline_hours: 0,
       online_activity: "",
@@ -491,20 +575,36 @@ const TeachingPlanEditor = ({item, basePath}) => {
   const practiceCredits = Number(creditInfo?.number_practice || 0);
   const expectedTotalHours = (theoryCredits * 15) + (practiceCredits * 30);
 
-  const { totalOfflineHours, totalOnlineHours, totalTeachingHours } = useMemo(() => {
-    let offline = 0;
-    let online = 0;
+  const { hoursByType, totalTeachingHours } = useMemo(() => {
+    const hoursMap = {};
+    let teachingHours = 0;
+
     (referenceData || []).forEach((g) => {
       (g?.teaching_sessions || []).forEach((s) => {
-        offline += Number(s.offline_hours || 0);
-        online += Number(s.online_hours || 0);
+        if (Array.isArray(s.session_activities) && s.session_activities.length > 0) {
+          s.session_activities.forEach((act) => {
+            const code = act.type_code || act.activity_type?.code;
+            if (!code) return;
+            const h = Number(act.hours || 0);
+            hoursMap[code] = (hoursMap[code] || 0) + h;
+            if (code !== "self_study") {
+              teachingHours += h;
+            }
+          });
+          return;
+        }
+
+        const off = Number(s.offline_hours || 0);
+        const on = Number(s.online_hours || 0);
+        const selfH = Number(s.self_study_hours || 0);
+        hoursMap.offline = (hoursMap.offline || 0) + off;
+        hoursMap.online = (hoursMap.online || 0) + on;
+        hoursMap.self_study = (hoursMap.self_study || 0) + selfH;
+        teachingHours += (off + on);
       });
     });
-    return {
-      totalOfflineHours: offline,
-      totalOnlineHours: online,
-      totalTeachingHours: offline + online,
-    };
+
+    return { hoursByType: hoursMap, totalTeachingHours: teachingHours };
   }, [referenceData]);
 
   const hourDeviationPercent = expectedTotalHours > 0
@@ -534,9 +634,12 @@ const TeachingPlanEditor = ({item, basePath}) => {
                 Số tín chỉ: {theoryCredits} LT + {practiceCredits} TH | Định mức quy định: <strong>{expectedTotalHours} giờ</strong>
               </div>
             </div>
-            <div className="flex items-center gap-4 text-xs font-semibold">
-              <span className="text-blue-600">Offline: {totalOfflineHours}h</span>
-              <span className="text-green-600">Online: {totalOnlineHours}h</span>
+            <div className="flex items-center gap-4 text-xs font-semibold flex-wrap">
+              {activityTypes.map((t) => (
+                <span key={t.code || t.id} className={t.color || "text-gray-700"}>
+                  {t.name.split(" ")[0]}: {hoursByType[t.code] || 0}h
+                </span>
+              ))}
               <span className="text-purple-700 bg-white px-2.5 py-1 rounded-md border border-gray-200 shadow-xs">
                 Tổng: {totalTeachingHours}h / {expectedTotalHours}h
               </span>
@@ -563,6 +666,7 @@ const TeachingPlanEditor = ({item, basePath}) => {
           cloOptions={cloOptions}
           assessmentOptions={assessmentOptions}
           materialOptions={materialOptions}
+          activityTypes={activityTypes}
           onAddSession={() => handleAddSession(groupIdx)}
           onUpdateSession={(sIdx, updated) =>
             handleUpdateSession(groupIdx, sIdx, updated)

@@ -30,10 +30,7 @@ import java.util.Set;
 @NamedQueries({
     @NamedQuery(name = "SyllabusesTeachingsession.findAll", query = "SELECT s FROM SyllabusesTeachingsession s"),
     @NamedQuery(name = "SyllabusesTeachingsession.findById", query = "SELECT s FROM SyllabusesTeachingsession s WHERE s.id = :id"),
-    @NamedQuery(name = "SyllabusesTeachingsession.findBySessionNo", query = "SELECT s FROM SyllabusesTeachingsession s WHERE s.sessionNo = :sessionNo"),
-    @NamedQuery(name = "SyllabusesTeachingsession.findByOfflineHours", query = "SELECT s FROM SyllabusesTeachingsession s WHERE s.offlineHours = :offlineHours"),
-    @NamedQuery(name = "SyllabusesTeachingsession.findByOnlineHours", query = "SELECT s FROM SyllabusesTeachingsession s WHERE s.onlineHours = :onlineHours"),
-    @NamedQuery(name = "SyllabusesTeachingsession.findBySelfStudyHours", query = "SELECT s FROM SyllabusesTeachingsession s WHERE s.selfStudyHours = :selfStudyHours")})
+    @NamedQuery(name = "SyllabusesTeachingsession.findBySessionNo", query = "SELECT s FROM SyllabusesTeachingsession s WHERE s.sessionNo = :sessionNo")})
 public class SyllabusesTeachingsession implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -49,24 +46,8 @@ public class SyllabusesTeachingsession implements Serializable {
     @Lob
     @Column(name = "content")
     private String content;
-    @Lob
-    @Column(name = "offline_activity")
-    private String offlineActivity;
-    @Basic(optional = false)
-    @Column(name = "offline_hours")
-    private double offlineHours;
-    @Lob
-    @Column(name = "online_activity")
-    private String onlineActivity;
-    @Basic(optional = false)
-    @Column(name = "online_hours")
-    private double onlineHours;
-    @Lob
-    @Column(name = "self_study_activity")
-    private String selfStudyActivity;
-    @Basic(optional = false)
-    @Column(name = "self_study_hours")
-    private double selfStudyHours;
+    @OneToMany(cascade = CascadeType.ALL, mappedBy = "teachingSessionId")
+    private Set<SyllabusesTeachingsessionactivity> syllabusesTeachingsessionactivitySet;
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "teachingSessionId")
     private Set<SyllabusesTeachingsessionlearningmaterial> syllabusesTeachingsessionlearningmaterialSet;
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "teachingSessionId")
@@ -87,13 +68,10 @@ public class SyllabusesTeachingsession implements Serializable {
         this.id = id;
     }
 
-    public SyllabusesTeachingsession(Long id, int sessionNo, String content, double offlineHours, double onlineHours, double selfStudyHours) {
+    public SyllabusesTeachingsession(Long id, int sessionNo, String content) {
         this.id = id;
         this.sessionNo = sessionNo;
         this.content = content;
-        this.offlineHours = offlineHours;
-        this.onlineHours = onlineHours;
-        this.selfStudyHours = selfStudyHours;
     }
 
     public Long getId() {
@@ -120,52 +98,12 @@ public class SyllabusesTeachingsession implements Serializable {
         this.content = content;
     }
 
-    public String getOfflineActivity() {
-        return offlineActivity;
+    public Set<SyllabusesTeachingsessionactivity> getSyllabusesTeachingsessionactivitySet() {
+        return syllabusesTeachingsessionactivitySet;
     }
 
-    public void setOfflineActivity(String offlineActivity) {
-        this.offlineActivity = offlineActivity;
-    }
-
-    public double getOfflineHours() {
-        return offlineHours;
-    }
-
-    public void setOfflineHours(double offlineHours) {
-        this.offlineHours = offlineHours;
-    }
-
-    public String getOnlineActivity() {
-        return onlineActivity;
-    }
-
-    public void setOnlineActivity(String onlineActivity) {
-        this.onlineActivity = onlineActivity;
-    }
-
-    public double getOnlineHours() {
-        return onlineHours;
-    }
-
-    public void setOnlineHours(double onlineHours) {
-        this.onlineHours = onlineHours;
-    }
-
-    public String getSelfStudyActivity() {
-        return selfStudyActivity;
-    }
-
-    public void setSelfStudyActivity(String selfStudyActivity) {
-        this.selfStudyActivity = selfStudyActivity;
-    }
-
-    public double getSelfStudyHours() {
-        return selfStudyHours;
-    }
-
-    public void setSelfStudyHours(double selfStudyHours) {
-        this.selfStudyHours = selfStudyHours;
+    public void setSyllabusesTeachingsessionactivitySet(Set<SyllabusesTeachingsessionactivity> syllabusesTeachingsessionactivitySet) {
+        this.syllabusesTeachingsessionactivitySet = syllabusesTeachingsessionactivitySet;
     }
 
     public Set<SyllabusesTeachingsessionlearningmaterial> getSyllabusesTeachingsessionlearningmaterialSet() {

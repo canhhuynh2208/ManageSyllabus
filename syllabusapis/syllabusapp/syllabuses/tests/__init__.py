@@ -14,3 +14,5 @@ from .template_studio.test_template_studio_positive import *
 from .template_studio.test_template_studio_negative import *
 from .signature.test_signature_positive import *
 from .signature.test_signature_negative import *
+from .teaching_activity.test_teaching_activity_positive import *
+from .teaching_activity.test_teaching_activity_negative import *

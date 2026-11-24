@@ -159,6 +159,18 @@ class ScheduleSubRenderer(BaseSubRenderer):
                 parts.append(s if s.startswith("[") else f"[{s}]")
         return "".join(parts)
 
+    @staticmethod
+    def _extract_activity_data(item: dict, activity_type_id) -> tuple[str, float]:
+        acts = item.get("session_activities") or item.get("activities")
+        if isinstance(acts, list):
+            for a in acts:
+                if not isinstance(a, dict):
+                    continue
+                t = a.get("activity_type") or {}
+                t_id = a.get("activity_type_id") or t.get("id")
+                if t_id == activity_type_id:
+                    return (a.get("content") or "").strip(), float(a.get("hours") or 0)
+        return "", 0.0
     @classmethod
     def _fill_session_row(cls, row, item: dict) -> None:
         session_no = item.get("session_no", 1)
@@ -172,12 +184,16 @@ class ScheduleSubRenderer(BaseSubRenderer):
         if len(row.cells) > 2:
             row.cells[2].text = clo_str
         if len(row.cells) > 10:
-            row.cells[3].text = (item.get("self_study_activity") or "").strip()
-            row.cells[4].text = cls._format_number(item.get("self_study_hours"))
-            row.cells[5].text = (item.get("offline_activity") or "").strip()
-            row.cells[6].text = cls._format_number(item.get("offline_hours"))
-            row.cells[7].text = (item.get("online_activity") or "").strip()
-            row.cells[8].text = cls._format_number(item.get("online_hours"))
+            self_act, self_hrs = cls._extract_activity_data(item, "self_study")
+            off_act, off_hrs = cls._extract_activity_data(item, "offline")
+            on_act, on_hrs = cls._extract_activity_data(item, "online")
+
+            row.cells[3].text = self_act
+            row.cells[4].text = cls._format_number(self_hrs)
+            row.cells[5].text = off_act
+            row.cells[6].text = cls._format_number(off_hrs)
+            row.cells[7].text = on_act
+            row.cells[8].text = cls._format_number(on_hrs)
             row.cells[9].text = cls._format_assessments_text(item.get("assessments"))
             row.cells[10].text = cls._format_materials_text(item.get("learning_materials"))
 
@@ -225,9 +241,12 @@ class ScheduleSubRenderer(BaseSubRenderer):
         for item in items:
             row = table.add_row()
             cls._fill_session_row(row, item)
-            total_self += float(item.get("self_study_hours") or 0)
-            total_offline += float(item.get("offline_hours") or 0)
-            total_online += float(item.get("online_hours") or 0)
+            _, self_hrs = cls._extract_activity_data(item, "self_study")
+            _, off_hrs = cls._extract_activity_data(item, "offline")
+            _, on_hrs = cls._extract_activity_data(item, "online")
+            total_self += self_hrs
+            total_offline += off_hrs
+            total_online += on_hrs
 
         if total_tr is not None:
             table._tbl.append(total_tr)

@@ -51,7 +51,7 @@ from syllabuses.filters import (
 )
 from syllabuses.models import User, Syllabus, Faculty, Subject, AttributeGroup, AttributeValue, TypeRequirement, \
     ProgrammeLearningOutcome, LearningMaterial, TypeLearningMaterial, CourseLearningOutcome, Assessment, \
-    ScheduleGroup, Major, TrainingProgram, Lecturer, TemplateSyllabus, TemplateMainSection, \
+    ScheduleGroup, TeachingActivityType, Major, TrainingProgram, Lecturer, TemplateSyllabus, TemplateMainSection, \
     TemplateBlock, CustomColumn, CustomColumnValue, generate_custom_column_key
 from syllabuses.paginators import UserPaginator, SyllabusPagination, FacultyPagination, SubjectsPagination, \
     LearningMaterialsPagination, MajorPagination, TrainingPagination, ProgrammeLearningOutcomePagination, \
@@ -61,7 +61,7 @@ from syllabuses.serializer import UserSerializer, UserDetailSerializer, Syllabus
     ProgrammeLearningOutcomeSerializer, LearningMaterialSerializer, ScheduleGroupSerializer, \
     MajorSerializer, TrainingProgramSerializer, SyllabusSimpleSerializer, LecturerBasicSerializer, \
     TemplateSyllabusSerializer, TemplateSyllabusBasicSerializer, \
-    TemplateBlockSerializer, CustomColumnSerializer, CustomColumnValueSerializer
+    TemplateBlockSerializer, CustomColumnSerializer, CustomColumnValueSerializer, TeachingActivityTypeSerializer
 from syllabuses.strategies import SUB_SECTION_STRATEGIES, DefaultStrategy
 
 logger = logging.getLogger(__name__)
@@ -1607,6 +1607,11 @@ class TypeLearningMaterialsView(viewsets.ViewSet, generics.ListAPIView):
 class ScheduleView(viewsets.ViewSet, generics.ListAPIView):
     queryset = ScheduleGroup.objects.all()
     serializer_class = ScheduleGroupSerializer
+
+class TeachingActivityTypeView(viewsets.ReadOnlyModelViewSet):
+    queryset = TeachingActivityType.objects.all().order_by('id')
+    serializer_class = TeachingActivityTypeSerializer
+    permission_classes = [permissions.AllowAny]
 
 class ExportSyllabusDocxView(APIView):
     permission_classes = [AllowAny]

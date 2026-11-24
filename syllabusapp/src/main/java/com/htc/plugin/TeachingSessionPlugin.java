@@ -7,9 +7,11 @@ package com.htc.plugin;
 import com.htc.context.SyllabusCloneContext;
 import com.htc.pojo.SyllabusesSyllabus;
 import com.htc.pojo.SyllabusesTeachingsession;
+import com.htc.pojo.SyllabusesTeachingsessionactivity;
 import com.htc.pojo.SyllabusesTeachingsessionassessment;
 import com.htc.pojo.SyllabusesTeachingsessioncourselearningoutcome;
 import com.htc.pojo.SyllabusesTeachingsessionlearningmaterial;
+import com.htc.repository.SessionActivityRepository;
 import com.htc.repository.SessionAssessmentRepository;
 import com.htc.repository.SessionCloRepository;
 import com.htc.repository.SessionMaterialRepository;
@@ -24,6 +26,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 public class TeachingSessionPlugin implements ReferencePlugin {
     @Autowired
     private TeachingSessionRepository sessionRepo;
+    @Autowired
+    private SessionActivityRepository sessionActivityRepo;
     @Autowired
     private SessionCloRepository sessionCloRepo;
     @Autowired
@@ -49,19 +53,30 @@ public class TeachingSessionPlugin implements ReferencePlugin {
             newSession.setScheduleGroupId(oldSession.getScheduleGroupId());
             newSession.setSessionNo(oldSession.getSessionNo());
             newSession.setContent(oldSession.getContent());
-            newSession.setOfflineActivity(oldSession.getOfflineActivity());
-            newSession.setOfflineHours(oldSession.getOfflineHours());
-            newSession.setOnlineActivity(oldSession.getOnlineActivity());
-            newSession.setOnlineHours(oldSession.getOnlineHours());
-            newSession.setSelfStudyActivity(oldSession.getSelfStudyActivity());
-            newSession.setSelfStudyHours(oldSession.getSelfStudyHours());
             
             newSession = sessionRepo.save(newSession);
 
+            cloneSessionActivities(oldSession, newSession);
             cloneSessionCLOs(oldSession, newSession, context);
             cloneSessionAssessments(oldSession, newSession, context);
             cloneSessionMaterials(oldSession, newSession);
         }
+    }
+
+    private void cloneSessionActivities(SyllabusesTeachingsession oldSessionId, SyllabusesTeachingsession newSessionId) {
+        List<SyllabusesTeachingsessionactivity> oldList = sessionActivityRepo.findByTeachingSessionId(oldSessionId);
+        if (oldList.isEmpty()) {
+            return;
+        }
+        var newList = oldList.stream().map(old -> {
+            var obj = new SyllabusesTeachingsessionactivity();
+            obj.setTeachingSessionId(newSessionId);
+            obj.setActivityTypeId(old.getActivityTypeId());
+            obj.setContent(old.getContent());
+            obj.setHours(old.getHours());
+            return obj;
+        }).collect(Collectors.toList());
+        sessionActivityRepo.saveAll(newList);
     }
 
     private void cloneSessionCLOs(SyllabusesTeachingsession oldSessionId, 

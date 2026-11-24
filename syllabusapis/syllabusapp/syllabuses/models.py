@@ -463,20 +463,17 @@ class TableSubSection(SubSection):
 class ScheduleGroup(BaseModel):
     pass
 
+class TeachingActivityType(BaseModel):
+    """Loại hoạt động học tập (vd: Trực tiếp, Trực tuyến, Tự học)."""
+
+    def __str__(self):
+        return self.name
+
 class TeachingSession(models.Model):
     syllabus = models.ForeignKey(Syllabus, on_delete=models.CASCADE, related_name='teaching_sessions')
     schedule_group = models.ForeignKey(ScheduleGroup, on_delete=models.CASCADE, related_name='teaching_sessions')
     session_no = models.IntegerField()
     content = models.TextField()
-
-    offline_activity = models.TextField(null=True, blank=True)
-    offline_hours = models.FloatField(default=0)
-
-    online_activity = models.TextField(null=True, blank=True)
-    online_hours = models.FloatField(default=0)
-
-    self_study_activity = models.TextField(null=True, blank=True)
-    self_study_hours = models.FloatField(default=0)
 
     course_learning_outcomes = models.ManyToManyField(CourseLearningOutcome,
                                                       through='TeachingSessionCourseLearningOutcome')
@@ -485,6 +482,27 @@ class TeachingSession(models.Model):
 
     class Meta:
         ordering = ['session_no']
+
+    @property
+    def session_activities(self):
+        return self.activities.all()
+
+class TeachingSessionActivity(models.Model):
+    teaching_session = models.ForeignKey(
+        TeachingSession, on_delete=models.CASCADE, related_name='activities'
+    )
+    activity_type = models.ForeignKey(
+        TeachingActivityType, on_delete=models.CASCADE, related_name='session_activities'
+    )
+    content = models.TextField(null=True, blank=True)
+    hours = models.FloatField(default=0)
+    created_date = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('teaching_session', 'activity_type')
+
+    def __str__(self):
+        return f"Session {self.teaching_session_id} - {self.activity_type_id}: {self.hours}h"
 
 class SyllabusLearningMaterial(models.Model):
     syllabus = models.ForeignKey(Syllabus, on_delete=models.CASCADE)

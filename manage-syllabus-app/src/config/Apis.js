@@ -25,6 +25,7 @@ export const endpoints = {
   "learning-materials": "/learning-materials/",
   "type-materials": "/type-learning-materials/",
   "schedule-groups": "/schedule-groups/",
+  "teaching-activity-types": "/teaching-activity-types/",
   majors: "/majors/",
   "update-major": (majorId) => `/majors/${majorId}/`,
   "training-programs": "/training-programs/",

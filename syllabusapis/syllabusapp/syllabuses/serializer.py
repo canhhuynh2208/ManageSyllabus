@@ -8,7 +8,7 @@ from syllabuses.models import User, Lecturer, Faculty, Syllabus, Subject, SubSec
     SelectionSubSection, AttributeGroup, AttributeValue, ReferenceSubSection, Credit, RequirementSubject, \
     ProgrammeLearningOutcome, CourseObjective, CourseLearningOutcome, LearningMaterial, TypeRequirement, \
     TypeLearningMaterial, SyllabusLearningMaterial, CloPloAssociation, TypeAssessment, Assessment, Method, \
-    ScheduleGroup, TeachingSession, Major, TrainingProgram, TemplateSubSection, TemplateSyllabus, TemplateMainSection, \
+    ScheduleGroup, TeachingSession, TeachingActivityType, TeachingSessionActivity, Major, TrainingProgram, TemplateSubSection, TemplateSyllabus, TemplateMainSection, \
     TableSubSection, TemplateTableSubSection, \
     TrainingProgramSyllabus, TemplateBlock, CustomColumn, CustomColumnValue, SyllabusSignature
 from syllabuses.strategies import SUB_SECTION_STRATEGIES, DefaultStrategy
@@ -917,16 +917,9 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
                 session = TeachingSession.objects.filter(id=session_id,
                                                          syllabus=instance).first() if session_id else None
                 if session:
-                    session = TeachingSession.objects.get(id=session_id, syllabus=instance)
                     session.schedule_group_id = schedule_group_id
                     session.session_no = max(1, int(session_item.get('session_no', session.session_no) or 1))
                     session.content = session_item.get('content', session.content)
-                    session.offline_activity = session_item.get('offline_activity', '')
-                    session.offline_hours = max(0.0, float(session_item.get('offline_hours') or 0))
-                    session.online_activity = session_item.get('online_activity', '')
-                    session.online_hours = max(0.0, float(session_item.get('online_hours') or 0))
-                    session.self_study_activity = session_item.get('self_study_activity', '')
-                    session.self_study_hours = max(0.0, float(session_item.get('self_study_hours') or 0))
                     session.save()
                 else:
                     session = TeachingSession.objects.create(
@@ -934,14 +927,9 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
                         schedule_group_id=schedule_group_id,
                         session_no=max(1, int(session_item.get('session_no', 1) or 1)),
                         content=session_item.get('content', ''),
-                        offline_activity=session_item.get('offline_activity', ''),
-                        offline_hours=max(0.0, float(session_item.get('offline_hours') or 0)),
-                        online_activity=session_item.get('online_activity', ''),
-                        online_hours=max(0.0, float(session_item.get('online_hours') or 0)),
-                        self_study_activity=session_item.get('self_study_activity', ''),
-                        self_study_hours=max(0.0, float(session_item.get('self_study_hours') or 0)),
                     )
 
+                self._save_session_activities(session, session_item)
                 incoming_session_ids.append(session.id)
 
                 session.course_learning_outcomes.set(clo_ids)
@@ -949,6 +937,28 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
                 session.learning_materials.set(material_ids)
 
         TeachingSession.objects.filter(syllabus=instance).exclude(id__in=incoming_session_ids).delete()
+
+    @staticmethod
+    def _save_session_activities(session, session_item):
+        type_cache = {t.id: t for t in TeachingActivityType.objects.all()}
+
+        incoming_activities = session_item.get('session_activities')
+        if isinstance(incoming_activities, list) and len(incoming_activities) > 0:
+            for act_item in incoming_activities:
+                if not isinstance(act_item, dict):
+                    continue
+                t_id = act_item.get('activity_type_id') or (act_item.get('activity_type') or {}).get('id')
+                if not t_id or t_id not in type_cache:
+                    continue
+                type_obj = type_cache[t_id]
+                TeachingSessionActivity.objects.update_or_create(
+                    teaching_session=session,
+                    activity_type=type_obj,
+                    defaults={
+                        'content': act_item.get('content', ''),
+                        'hours': max(0.0, float(act_item.get('hours') or 0)),
+                    }
+                )
 
 class LecturerInfoSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(source='user.first_name', read_only=True)
@@ -1069,17 +1079,32 @@ class SlimLearningMaterialSerializer(serializers.ModelSerializer):
         model = LearningMaterial
         fields = ['id', 'name']
 
+class TeachingActivityTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TeachingActivityType
+        fields = ['id', 'name']
+
+class TeachingSessionActivitySerializer(serializers.ModelSerializer):
+    activity_type = TeachingActivityTypeSerializer(read_only=True)
+    activity_type_id = serializers.PrimaryKeyRelatedField(
+        queryset=TeachingActivityType.objects.all(), source='activity_type', write_only=True, required=False
+    )
+
+    class Meta:
+        model = TeachingSessionActivity
+        fields = ['id', 'activity_type', 'activity_type_id', 'content', 'hours']
+
 class TeachingSessionSerializer(serializers.ModelSerializer):
     schedule_group = ScheduleGroupSerializer(read_only=True)
     course_learning_outcomes = SlimCLOSerializer(many=True, read_only=True)
     assessments = SlimAssessmentSerializer(many=True, read_only=True)
     learning_materials = SlimLearningMaterialSerializer(many=True, read_only=True)
+    session_activities = TeachingSessionActivitySerializer(source='activities', many=True, read_only=True)
 
     class Meta:
         model = TeachingSession
-        fields = ['id', 'session_no', 'content', 'offline_activity', 'offline_hours', 'online_activity', 'online_hours',
-                  'self_study_activity', 'self_study_hours', 'course_learning_outcomes', 'assessments',
-                  'learning_materials', 'schedule_group']
+        fields = ['id', 'session_no', 'content', 'session_activities',
+                  'course_learning_outcomes', 'assessments', 'learning_materials', 'schedule_group']
 
 class MajorSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
