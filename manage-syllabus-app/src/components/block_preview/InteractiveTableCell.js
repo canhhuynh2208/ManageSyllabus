@@ -362,18 +362,34 @@ export const InteractiveTableCell = ({
     currentAlign,
     cell.alignment,
   );
-  const isSpanningHeader = cell.colspan && cell.colspan > 1;
+  const isScheduleActivityHeader = Boolean(
+    isSchedule && ri === 1 && cell.colspan === 2 && effectiveCi >= 3
+  );
+  const isSpanningHeader = Boolean(
+    cell.colspan && cell.colspan > 1 && !isScheduleActivityHeader
+  );
   const isBadgeCell = /^\s*\(\d+\)\s*$/.test(cell.text || "");
-  const isHeaderRow = ri === 0 || cell.is_header;
+  const isHeaderRow = ri === 0 || cell.is_header || isScheduleActivityHeader;
 
-  const colMeta = resolveHeaderColumnMeta({
-    isHeaderRow,
-    isSpanningHeader,
-    isBadgeCell,
-    columnsMetadata,
-    effectiveCi,
-    cellText: cell.text,
-  });
+  const colMeta = isScheduleActivityHeader
+    ? {
+        ci: effectiveCi,
+        key: `schedule_act_${Math.floor((effectiveCi - 3) / 2)}`,
+        activityIndex: Math.floor((effectiveCi - 3) / 2),
+        isScheduleActivity: true,
+        defaultLabel: (cell.text || "").trim(),
+        currentLabel: (cell.text || "").trim(),
+        isModified: false,
+        isCustom: false,
+      }
+    : resolveHeaderColumnMeta({
+        isHeaderRow,
+        isSpanningHeader,
+        isBadgeCell,
+        columnsMetadata,
+        effectiveCi,
+        cellText: cell.text,
+      });
 
   const overrideText =
     colMeta && (colMeta.isCustom || colMeta.isModified)

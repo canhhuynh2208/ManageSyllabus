@@ -8,7 +8,7 @@ from syllabuses.models import User, Lecturer, Faculty, Syllabus, Subject, SubSec
     SelectionSubSection, AttributeGroup, AttributeValue, ReferenceSubSection, Credit, RequirementSubject, \
     ProgrammeLearningOutcome, CourseObjective, CourseLearningOutcome, LearningMaterial, TypeRequirement, \
     TypeLearningMaterial, SyllabusLearningMaterial, CloPloAssociation, TypeAssessment, Assessment, Method, \
-    ScheduleGroup, TeachingSession, TeachingActivityType, TeachingSessionActivity, Major, TrainingProgram, TemplateSubSection, TemplateSyllabus, TemplateMainSection, \
+    ScheduleGroup, TeachingSession, TeachingSessionActivity, Major, TrainingProgram, TemplateSubSection, TemplateSyllabus, TemplateMainSection, \
     TableSubSection, TemplateTableSubSection, \
     TrainingProgramSyllabus, TemplateBlock, CustomColumn, CustomColumnValue, SyllabusSignature
 from syllabuses.strategies import SUB_SECTION_STRATEGIES, DefaultStrategy
@@ -395,7 +395,7 @@ class ReferenceSubSectionSerializer(BaseSubSectionSerializer):
             'teaching_schedule': (
                 TeachingSessionSerializer,
                 syllabus.teaching_sessions.select_related('schedule_group').prefetch_related(
-                    'activities__activity_type',
+                    'activities',
                     'course_learning_outcomes',
                     'assessments__type_assessment',
                     'learning_materials',
@@ -979,47 +979,34 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
         if not isinstance(incoming_activities, list):
             return
 
-        type_cache = {t.id: t for t in TeachingActivityType.objects.all()}
-        kept_type_ids = []
-
-        for act_item in incoming_activities:
-            type_obj = cls._resolve_activity_type(act_item, type_cache)
-            if not type_obj:
+        session.activities.all().delete()
+        to_create = []
+        for idx, act_item in enumerate(incoming_activities):
+            if not isinstance(act_item, dict):
+                continue
+            nested_type = act_item.get('activity_type')
+            nested_name = nested_type.get('name') if isinstance(nested_type, dict) else ''
+            name = str(act_item.get('name') or nested_name or '').strip()
+            if not name:
                 continue
             raw_content = act_item.get('content')
             if raw_content is None:
                 raw_content = act_item.get('activity', '')
-            hours = max(0.0, float(act_item.get('hours') or 0))
-            TeachingSessionActivity.objects.update_or_create(
-                teaching_session=session,
-                activity_type=type_obj,
-                defaults={'content': str(raw_content), 'hours': hours},
+            try:
+                hours = max(0.0, float(act_item.get('hours') or 0))
+            except (ValueError, TypeError):
+                hours = 0.0
+            to_create.append(
+                TeachingSessionActivity(
+                    teaching_session=session,
+                    name=name[:150],
+                    content=str(raw_content),
+                    hours=hours,
+                    position=idx,
+                )
             )
-            kept_type_ids.append(type_obj.id)
-
-        session.activities.exclude(activity_type_id__in=kept_type_ids).delete()
-
-    @staticmethod
-    def _resolve_activity_type(act_item, type_cache):
-        if not isinstance(act_item, dict):
-            return None
-        nested_type = act_item.get('activity_type')
-        nested_id = nested_type.get('id') if isinstance(nested_type, dict) else None
-        raw_id = act_item.get('activity_type_id') or nested_id
-        if raw_id is None or str(raw_id).strip() == '':
-            return None
-        try:
-            type_id = int(raw_id)
-        except (ValueError, TypeError):
-            raise serializers.ValidationError({
-                "err_msg": f"Mã loại hoạt động học tập không hợp lệ ({raw_id})."
-            })
-        type_obj = type_cache.get(type_id)
-        if not type_obj:
-            raise serializers.ValidationError({
-                "err_msg": f"Loại hoạt động học tập (ID: {type_id}) không tồn tại."
-            })
-        return type_obj
+        if to_create:
+            TeachingSessionActivity.objects.bulk_create(to_create)
 
 class LecturerInfoSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(source='user.first_name', read_only=True)
@@ -1140,20 +1127,10 @@ class SlimLearningMaterialSerializer(serializers.ModelSerializer):
         model = LearningMaterial
         fields = ['id', 'name']
 
-class TeachingActivityTypeSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = TeachingActivityType
-        fields = ['id', 'name']
-
 class TeachingSessionActivitySerializer(serializers.ModelSerializer):
-    activity_type = TeachingActivityTypeSerializer(read_only=True)
-    activity_type_id = serializers.PrimaryKeyRelatedField(
-        queryset=TeachingActivityType.objects.all(), source='activity_type', write_only=True, required=False
-    )
-
     class Meta:
         model = TeachingSessionActivity
-        fields = ['id', 'activity_type', 'activity_type_id', 'content', 'hours']
+        fields = ['id', 'name', 'content', 'hours', 'position']
 
 class TeachingSessionSerializer(serializers.ModelSerializer):
     schedule_group = ScheduleGroupSerializer(read_only=True)

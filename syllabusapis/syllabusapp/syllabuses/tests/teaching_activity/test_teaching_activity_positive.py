@@ -1,4 +1,5 @@
 from django.test import TestCase
+from docx import Document
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -11,9 +12,9 @@ from syllabuses.models import (
     ScheduleGroup,
     Subject,
     Syllabus,
-    TeachingActivityType,
     TeachingSession,
     TeachingSessionActivity,
+    TemplateBlock,
     TemplateSyllabus,
     User,
 )
@@ -45,25 +46,6 @@ class TestTeachingActivityPositive(TestCase):
             template=self.template,
         )
         self.schedule_group = ScheduleGroup.objects.create(name="Lớp buổi sáng")
-        self.type_offline, _ = TeachingActivityType.objects.get_or_create(
-            name="Hoạt động trên lớp (Offline)"
-        )
-        self.type_online, _ = TeachingActivityType.objects.get_or_create(
-            name="Hoạt động trực tuyến (Online)"
-        )
-        self.type_self, _ = TeachingActivityType.objects.get_or_create(
-            name="Tự học (Self-study)"
-        )
-
-    def test_list_activity_types(self):
-        response = self.client.get("/teaching-activity-types/")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        names = [item["name"] for item in response.data]
-        self.assertIn("Hoạt động trên lớp (Offline)", names)
-        self.assertIn("Hoạt động trực tuyến (Online)", names)
-        self.assertIn("Tự học (Self-study)", names)
-        for item in response.data:
-            self.assertEqual(set(item.keys()), {"id", "name"})
 
     def test_session_activity_creation_and_serialization(self):
         session = TeachingSession.objects.create(
@@ -74,28 +56,29 @@ class TestTeachingActivityPositive(TestCase):
         )
         TeachingSessionActivity.objects.create(
             teaching_session=session,
-            activity_type=self.type_offline,
+            name="Hoạt động trên lớp (Offline)",
             content="Nghe giảng và thảo luận",
             hours=3.0,
+            position=0,
         )
         TeachingSessionActivity.objects.create(
             teaching_session=session,
-            activity_type=self.type_online,
+            name="Hoạt động trực tuyến (Online)",
             content="Xem video bài giảng",
             hours=1.5,
+            position=1,
         )
         TeachingSessionActivity.objects.create(
             teaching_session=session,
-            activity_type=self.type_self,
+            name="Tự học (Self-study)",
             content="Đọc slide và làm bài tập",
             hours=6.0,
+            position=2,
         )
 
         self.assertEqual(session.session_activities.count(), 3)
         serialized = TeachingSessionSerializer(session).data
-        acts_by_name = {
-            a["activity_type"]["name"]: a for a in serialized["session_activities"]
-        }
+        acts_by_name = {a["name"]: a for a in serialized["session_activities"]}
         self.assertEqual(
             acts_by_name["Hoạt động trên lớp (Offline)"]["content"],
             "Nghe giảng và thảo luận",
@@ -115,12 +98,12 @@ class TestTeachingActivityPositive(TestCase):
                         "content": "Buổi 1 khởi tạo",
                         "session_activities": [
                             {
-                                "activity_type_id": self.type_offline.id,
+                                "name": "Hoạt động trên lớp (Offline)",
                                 "content": "Thuyết giảng tại lớp",
                                 "hours": 3.0,
                             },
                             {
-                                "activity_type_id": self.type_self.id,
+                                "name": "Tự học (Self-study)",
                                 "content": "Đọc tài liệu trước",
                                 "hours": 6.0,
                             },
@@ -143,7 +126,7 @@ class TestTeachingActivityPositive(TestCase):
                         "content": "Buổi 1 cập nhật",
                         "session_activities": [
                             {
-                                "activity_type_id": self.type_online.id,
+                                "name": "Hoạt động trực tuyến (Online)",
                                 "content": "Học trực tuyến Zoom",
                                 "hours": 2.0,
                             }
@@ -157,7 +140,7 @@ class TestTeachingActivityPositive(TestCase):
         self.assertEqual(session.content, "Buổi 1 cập nhật")
         self.assertEqual(session.session_activities.count(), 1)
         remaining = session.session_activities.first()
-        self.assertEqual(remaining.activity_type_id, self.type_online.id)
+        self.assertEqual(remaining.name, "Hoạt động trực tuyến (Online)")
         self.assertEqual(remaining.content, "Học trực tuyến Zoom")
         self.assertEqual(remaining.hours, 2.0)
 
@@ -168,17 +151,17 @@ class TestTeachingActivityPositive(TestCase):
             "schedule_group": {"name": "Lớp buổi sáng"},
             "session_activities": [
                 {
-                    "activity_type": {"id": self.type_offline.id, "name": self.type_offline.name},
+                    "name": "Hoạt động trên lớp (Offline)",
                     "content": "Hoạt động trực tiếp",
                     "hours": 2.0,
                 },
                 {
-                    "activity_type": {"id": self.type_online.id, "name": self.type_online.name},
+                    "name": "Hoạt động trực tuyến (Online)",
                     "content": "Hoạt động online",
                     "hours": 1.0,
                 },
                 {
-                    "activity_type": {"id": self.type_self.id, "name": self.type_self.name},
+                    "name": "Tự học (Self-study)",
                     "content": "Tự học ở nhà",
                     "hours": 5.0,
                 },
@@ -236,8 +219,6 @@ class TestTeachingActivityPositive(TestCase):
         )
 
     def test_template_block_batch_save_custom_activities_and_clone_isolation(self):
-        from syllabuses.models import TemplateBlock
-
         admin_user = User.objects.create_superuser(
             username="admin_act_pos", password="password", email="admin_act@ou.edu.vn"
         )
@@ -258,8 +239,8 @@ class TestTeachingActivityPositive(TestCase):
                     "code": "teaching_schedule",
                     "table_code": "teaching_schedule",
                     "activity_types": [
-                        {"id": self.type_self.id, "name": self.type_self.name},
-                        {"id": "draft_1", "name": "Thực hành phòng Lab", "is_draft": True},
+                        {"name": "Tự học (Self-study)"},
+                        {"name": "Thực hành phòng Lab"},
                     ],
                 }
             },
@@ -269,18 +250,11 @@ class TestTeachingActivityPositive(TestCase):
         saved_acts = save_res.data["block"]["config"]["activity_types"]
         self.assertEqual(len(saved_acts), 2)
         self.assertEqual(saved_acts[1]["name"], "Thực hành phòng Lab")
-        self.assertIsInstance(saved_acts[1]["id"], int)
-
-        lab_type = TeachingActivityType.objects.filter(name="Thực hành phòng Lab").first()
-        self.assertIsNotNone(lab_type)
-        self.assertTrue(
-            TeachingActivityType.objects.filter(id=self.type_online.id).exists()
-        )
 
         detail_data = SyllabusDetailSerializer(self.syllabus).data
         self.assertEqual(
             [a["name"] for a in detail_data["teaching_activity_types"]],
-            [self.type_self.name, "Thực hành phòng Lab"],
+            ["Tự học (Self-study)", "Thực hành phòng Lab"],
         )
 
         clone_res = self.client.post(
@@ -295,20 +269,17 @@ class TestTeachingActivityPositive(TestCase):
         )
         self.assertEqual(
             [a["name"] for a in cloned_block.config.get("activity_types", [])],
-            [self.type_self.name, "Thực hành phòng Lab"],
+            ["Tự học (Self-study)", "Thực hành phòng Lab"],
         )
 
     def test_schedule_renderer_dynamic_columns_add_and_remove_activity(self):
-        from docx import Document
-
-        lab_type = TeachingActivityType.objects.create(name="Thảo luận Seminar")
         doc_two = Document()
         sub_two = {
             "code": "teaching_schedule",
             "_block_config": {
                 "activity_types": [
-                    {"id": self.type_self.id, "name": self.type_self.name},
-                    {"id": self.type_offline.id, "name": self.type_offline.name},
+                    {"name": "Tự học (Self-study)"},
+                    {"name": "Hoạt động trên lớp (Offline)"},
                 ]
             },
             "reference_data": [
@@ -317,8 +288,8 @@ class TestTeachingActivityPositive(TestCase):
                     "content": "Bài 1",
                     "schedule_group": {"name": "Lớp buổi sáng"},
                     "session_activities": [
-                        {"activity_type_id": self.type_self.id, "content": "Đọc sách", "hours": 6},
-                        {"activity_type_id": self.type_offline.id, "content": "Giảng bài", "hours": 3},
+                        {"name": "Tự học (Self-study)", "content": "Đọc sách", "hours": 6},
+                        {"name": "Hoạt động trên lớp (Offline)", "content": "Giảng bài", "hours": 3},
                     ],
                 }
             ],
@@ -338,10 +309,10 @@ class TestTeachingActivityPositive(TestCase):
             "code": "teaching_schedule",
             "_block_config": {
                 "activity_types": [
-                    {"id": self.type_self.id, "name": self.type_self.name},
-                    {"id": self.type_offline.id, "name": self.type_offline.name},
-                    {"id": self.type_online.id, "name": self.type_online.name},
-                    {"id": lab_type.id, "name": lab_type.name},
+                    {"name": "Tự học (Self-study)"},
+                    {"name": "Hoạt động trên lớp (Offline)"},
+                    {"name": "Hoạt động trực tuyến (Online)"},
+                    {"name": "Thảo luận Seminar"},
                 ]
             },
             "reference_data": [
@@ -350,7 +321,7 @@ class TestTeachingActivityPositive(TestCase):
                     "content": "Bài Lab",
                     "schedule_group": {"name": "Lớp buổi sáng"},
                     "session_activities": [
-                        {"activity_type_id": lab_type.id, "content": "Seminar nhóm", "hours": 4.5},
+                        {"name": "Thảo luận Seminar", "content": "Seminar nhóm", "hours": 4.5},
                     ],
                 }
             ],

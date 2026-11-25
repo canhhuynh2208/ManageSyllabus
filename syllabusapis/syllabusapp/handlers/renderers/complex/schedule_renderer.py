@@ -246,7 +246,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
         hours_list = [0.0] * len(specs)
         if len(row.cells) >= expected_cols:
             for idx, spec in enumerate(specs):
-                target = spec["id"] if spec["id"] is not None else spec["category"]
+                target = spec["name"]
                 act_text, act_hrs = cls._extract_activity_data(item, target, spec["category"])
                 row.cells[3 + 2 * idx].text = act_text
                 row.cells[4 + 2 * idx].text = cls._format_number(act_hrs)
@@ -451,36 +451,22 @@ class ScheduleSubRenderer(BaseSubRenderer):
         cls,
         table,
         activity_specs: list[dict] | None = None,
+        max_total_dxa: int = 14540,
     ) -> None:
         specs = activity_specs or build_schedule_activity_specs()
         expected_cols = 5 + 2 * len(specs)
         if not getattr(table, "columns", None) or len(table.columns) != expected_cols:
             return
-        w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-        col_twips = cls._build_col_twips(specs)
-        tbl_grid = table._tbl.find(f"{{{w_ns}}}tblGrid")
-        if tbl_grid is None:
-            tbl_grid = etree.Element(f"{{{w_ns}}}tblGrid")
-            table._tbl.insert(0, tbl_grid)
-        tbl_grid.clear()
-        for w in col_twips:
-            gc = etree.SubElement(tbl_grid, f"{{{w_ns}}}gridCol")
-            gc.set(f"{{{w_ns}}}w", str(w))
+        raw_twips = cls._build_col_twips(specs)
+        total_raw = sum(raw_twips)
+        if total_raw > max_total_dxa:
+            scale = max_total_dxa / total_raw
+            col_twips = [max(350, int(w * scale)) for w in raw_twips]
+        else:
+            col_twips = raw_twips
 
-        tbl_pr = table._tbl.tblPr
-        tbl_w = tbl_pr.find(f"{{{w_ns}}}tblW")
-        if tbl_w is None:
-            tbl_w = etree.SubElement(tbl_pr, f"{{{w_ns}}}tblW")
-        tbl_w.set(f"{{{w_ns}}}w", str(sum(col_twips)))
-        tbl_w.set(f"{{{w_ns}}}type", "dxa")
-
-        for row in table.rows:
-            if len(row.cells) != expected_cols or len(set(row.cells)) != expected_cols:
-                continue
-            for idx, cell in enumerate(row.cells):
-                tc_pr = cell._element.get_or_add_tcPr()
-                tc_w = tc_pr.find(f"{{{w_ns}}}tcW")
-                if tc_w is None:
-                    tc_w = etree.SubElement(tc_pr, f"{{{w_ns}}}tcW")
-                tc_w.set(f"{{{w_ns}}}w", str(col_twips[idx]))
-                tc_w.set(f"{{{w_ns}}}type", "dxa")
+        from handlers.docx_renderer.table_manager import TableManager
+        col_widths_emu = [w * 635 for w in col_twips]
+        table.autofit = False
+        TableManager._apply_widths_to_cells(table, col_widths_emu)
+        TableManager._apply_compact_table_layout(table, len(col_twips))

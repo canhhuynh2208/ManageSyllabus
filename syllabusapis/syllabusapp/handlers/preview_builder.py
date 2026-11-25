@@ -103,17 +103,17 @@ DEFAULT_PREVIEW_CONTEXT = {
             "course_learning_outcomes": [{"id": 1, "position": 1}, {"id": 2, "position": 2}],
             "session_activities": [
                 {
-                    "activity_type": {"id": 1, "name": "Hoạt động trên lớp (Offline)"},
+                    "name": "Hoạt động trên lớp (Offline)",
                     "content": "Giảng viên:\n+ Giới thiệu đề cương chi tiết.\n+ Thuyết giảng\n+ Đặt câu hỏi, bài tập.\nSinh viên:\n+ Nghe giảng, giải bài tập, ghi chú.",
                     "hours": 0,
                 },
                 {
-                    "activity_type": {"id": 2, "name": "Hoạt động trực tuyến (Online)"},
+                    "name": "Hoạt động trực tuyến (Online)",
                     "content": "",
                     "hours": 0,
                 },
                 {
-                    "activity_type": {"id": 3, "name": "Tự học (Self-study)"},
+                    "name": "Tự học (Self-study)",
                     "content": "Xem bài giảng, đúc kết các kiến thức trọng tâm, tìm hiểu các kiến thức liên quan.\n+Trên hệ thống LMS: trả lời các câu hỏi trắc nghiệm lý thuyết, tham gia diễn đàn.",
                     "hours": 11,
                 },
@@ -128,17 +128,17 @@ DEFAULT_PREVIEW_CONTEXT = {
             "course_learning_outcomes": [{"id": 1, "position": 1}, {"id": 2, "position": 2}, {"id": 3, "position": 3}],
             "session_activities": [
                 {
-                    "activity_type": {"id": 1, "name": "Hoạt động trên lớp (Offline)"},
+                    "name": "Hoạt động trên lớp (Offline)",
                     "content": "Giảng viên:\n+ Thuyết giảng\n+ Hướng dẫn demo.\nSinh viên:\n+ Thực hành theo mẫu.",
                     "hours": 0,
                 },
                 {
-                    "activity_type": {"id": 2, "name": "Hoạt động trực tuyến (Online)"},
+                    "name": "Hoạt động trực tuyến (Online)",
                     "content": "",
                     "hours": 0,
                 },
                 {
-                    "activity_type": {"id": 3, "name": "Tự học (Self-study)"},
+                    "name": "Tự học (Self-study)",
                     "content": "Xem bài giảng, đúc kết các kiến thức trọng tâm.\n+Trên hệ thống LMS: trả lời trắc nghiệm.",
                     "hours": 11,
                 },

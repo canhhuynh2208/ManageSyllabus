@@ -122,9 +122,10 @@ const Home = () => {
   };
 
   useEffect(() => {
+    if (!user) return;
     loadPrograms(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [user]);
 
   const handleTabChange = (key) => {
     setActiveTab(key);
@@ -476,6 +477,8 @@ const Home = () => {
       },
     },
   ];
+
+  if (!user) return null;
 
   return (
     <div style={{maxWidth: 1200, margin: "40px auto", padding: "0 20px"}}>

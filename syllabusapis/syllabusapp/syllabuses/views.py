@@ -51,7 +51,7 @@ from syllabuses.filters import (
 )
 from syllabuses.models import User, Syllabus, Faculty, Subject, AttributeGroup, AttributeValue, TypeRequirement, \
     ProgrammeLearningOutcome, LearningMaterial, TypeLearningMaterial, CourseLearningOutcome, Assessment, \
-    ScheduleGroup, TeachingActivityType, Major, TrainingProgram, Lecturer, TemplateSyllabus, TemplateMainSection, \
+    ScheduleGroup, Major, TrainingProgram, Lecturer, TemplateSyllabus, TemplateMainSection, \
     TemplateBlock, CustomColumn, CustomColumnValue, generate_custom_column_key
 from syllabuses.paginators import UserPaginator, SyllabusPagination, FacultyPagination, SubjectsPagination, \
     LearningMaterialsPagination, MajorPagination, TrainingPagination, ProgrammeLearningOutcomePagination, \
@@ -61,7 +61,7 @@ from syllabuses.serializer import UserSerializer, UserDetailSerializer, Syllabus
     ProgrammeLearningOutcomeSerializer, LearningMaterialSerializer, ScheduleGroupSerializer, \
     MajorSerializer, TrainingProgramSerializer, SyllabusSimpleSerializer, LecturerBasicSerializer, \
     TemplateSyllabusSerializer, TemplateSyllabusBasicSerializer, \
-    TemplateBlockSerializer, CustomColumnSerializer, CustomColumnValueSerializer, TeachingActivityTypeSerializer
+    TemplateBlockSerializer, CustomColumnSerializer, CustomColumnValueSerializer
 from syllabuses.strategies import SUB_SECTION_STRATEGIES, DefaultStrategy
 
 logger = logging.getLogger(__name__)
@@ -1331,23 +1331,6 @@ class TemplateBlockView(viewsets.ModelViewSet):
         block.config = b_cfg
         block.save(update_fields=["config"])
 
-    @staticmethod
-    def _resolve_or_create_activity_type(item: dict) -> TeachingActivityType | None:
-        name = str(item.get("name") or "").strip()
-        if not name:
-            return None
-        raw_id = item.get("id")
-        is_draft = bool(item.get("is_draft"))
-        is_numeric_id = isinstance(raw_id, int) or (isinstance(raw_id, str) and raw_id.isdigit())
-        if is_numeric_id and not is_draft:
-            existing_by_id = TeachingActivityType.objects.filter(id=int(raw_id)).first()
-            if existing_by_id:
-                return existing_by_id
-        existing_by_name = TeachingActivityType.objects.filter(name__iexact=name).first()
-        if existing_by_name:
-            return existing_by_name
-        return TeachingActivityType.objects.create(name=name)
-
     @classmethod
     def _sync_schedule_activity_types(cls, config: dict, table_code: str) -> dict:
         if table_code not in {"teaching_schedule", "teaching_sessions"}:
@@ -1360,15 +1343,16 @@ class TemplateBlockView(viewsets.ModelViewSet):
             raise ValueError("Kế hoạch giảng dạy cần tối thiểu 1 hoạt động dạy và học.")
 
         resolved = []
-        seen_ids = set()
-        for item in raw_list:
+        seen_names = set()
+        for idx, item in enumerate(raw_list):
             if not isinstance(item, dict):
                 continue
-            type_obj = cls._resolve_or_create_activity_type(item)
-            if not type_obj or type_obj.id in seen_ids:
+            name = str(item.get("name") or "").strip()
+            norm = name.lower()
+            if not name or norm in seen_names:
                 continue
-            seen_ids.add(type_obj.id)
-            resolved.append({"id": type_obj.id, "name": type_obj.name})
+            seen_names.add(norm)
+            resolved.append({"id": idx + 1, "name": name})
 
         if not resolved:
             raise ValueError("Kế hoạch giảng dạy cần tối thiểu 1 hoạt động dạy và học hợp lệ.")
@@ -1684,11 +1668,6 @@ class TypeLearningMaterialsView(viewsets.ViewSet, generics.ListAPIView):
 class ScheduleView(viewsets.ViewSet, generics.ListAPIView):
     queryset = ScheduleGroup.objects.all()
     serializer_class = ScheduleGroupSerializer
-
-class TeachingActivityTypeView(viewsets.ReadOnlyModelViewSet):
-    queryset = TeachingActivityType.objects.all().order_by('id')
-    serializer_class = TeachingActivityTypeSerializer
-    permission_classes = [permissions.AllowAny]
 
 class ExportSyllabusDocxView(APIView):
     permission_classes = [AllowAny]

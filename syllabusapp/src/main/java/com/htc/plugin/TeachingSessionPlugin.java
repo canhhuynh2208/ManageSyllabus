@@ -87,9 +87,10 @@ public class TeachingSessionPlugin implements ReferencePlugin {
         var newList = oldList.stream().map(old -> {
             var obj = new SyllabusesTeachingsessionactivity();
             obj.setTeachingSessionId(newSession);
-            obj.setActivityTypeId(old.getActivityTypeId());
+            obj.setName(old.getName());
             obj.setContent(old.getContent());
             obj.setHours(old.getHours());
+            obj.setPosition(old.getPosition());
             obj.setCreatedDate(now);
             return obj;
         }).collect(Collectors.toList());

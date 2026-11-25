@@ -16,7 +16,6 @@ routes.register('programme-learning-outcomes', views.ProgrammeLearningOutcomeVie
 routes.register('learning-materials', views.LearningMaterialsView)
 routes.register('type-learning-materials', views.TypeLearningMaterialsView)
 routes.register('schedule-groups', views.ScheduleView)
-routes.register('teaching-activity-types', views.TeachingActivityTypeView, basename='teaching-activity-types')
 routes.register('training-programs', views.TrainingProgramView)
 routes.register('majors', views.MajorView)
 routes.register('lecturers', views.LecturerView)

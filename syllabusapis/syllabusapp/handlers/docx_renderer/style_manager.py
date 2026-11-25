@@ -128,6 +128,8 @@ class StyleManager:
         block_layout: dict | None,
         content_style: dict | None = None,
         custom_columns: list[dict] | None = None,
+        is_landscape: bool | None = None,
+        printable_width: int | None = None,
     ) -> None:
         if not table or not getattr(table, "rows", None):
             return
@@ -162,9 +164,21 @@ class StyleManager:
         )
 
         formula = (block.config or {}).get("column_widths_formula")
-        if formula:
+        col_count = len(getattr(table, "columns", []) or [])
+        should_fit = bool(
+            formula
+            or code in {"teaching_schedule", "teaching_sessions"}
+            or custom_columns
+            or col_count >= 8
+        )
+        if should_fit and not is_kv:
             TableManager._apply_column_width(
-                table, formula=formula, table_code=code, block_config=block.config
+                table,
+                formula=formula,
+                table_code=code,
+                block_config=block.config,
+                is_landscape=is_landscape,
+                printable_width=printable_width,
             )
 
     @classmethod
@@ -254,10 +268,20 @@ class StyleManager:
         block_layout: dict | None,
         content_style: dict | None = None,
         custom_columns: list[dict] | None = None,
+        is_landscape: bool | None = None,
+        printable_width: int | None = None,
     ) -> None:
         if not tables:
             return
         if content_style is None:
             _, content_style = _extract_styles(block.style_config)
         for table in tables:
-            cls._format_single_table(table, block, block_layout, content_style, custom_columns=custom_columns)
+            cls._format_single_table(
+                table,
+                block,
+                block_layout,
+                content_style,
+                custom_columns=custom_columns,
+                is_landscape=is_landscape,
+                printable_width=printable_width,
+            )

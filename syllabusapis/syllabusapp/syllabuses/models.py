@@ -463,12 +463,6 @@ class TableSubSection(SubSection):
 class ScheduleGroup(BaseModel):
     pass
 
-class TeachingActivityType(BaseModel):
-    """Loại hoạt động học tập (vd: Trực tiếp, Trực tuyến, Tự học)."""
-
-    class Meta:
-        ordering = ['id']
-
 class TeachingSession(models.Model):
     syllabus = models.ForeignKey(Syllabus, on_delete=models.CASCADE, related_name='teaching_sessions')
     schedule_group = models.ForeignKey(ScheduleGroup, on_delete=models.CASCADE, related_name='teaching_sessions')
@@ -491,19 +485,17 @@ class TeachingSessionActivity(models.Model):
     teaching_session = models.ForeignKey(
         TeachingSession, on_delete=models.CASCADE, related_name='activities'
     )
-    activity_type = models.ForeignKey(
-        TeachingActivityType, on_delete=models.CASCADE, related_name='session_activities'
-    )
+    name = models.CharField(max_length=150)
     content = models.TextField(null=True, blank=True)
     hours = models.FloatField(default=0)
+    position = models.PositiveIntegerField(default=0)
     created_date = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['activity_type_id', 'id']
-        unique_together = ('teaching_session', 'activity_type')
+        ordering = ['position', 'id']
 
     def __str__(self):
-        return f"Session {self.teaching_session_id} - {self.activity_type_id}: {self.hours}h"
+        return f"Session {self.teaching_session_id} - {self.name}: {self.hours}h"
 
 class SyllabusLearningMaterial(models.Model):
     syllabus = models.ForeignKey(Syllabus, on_delete=models.CASCADE)

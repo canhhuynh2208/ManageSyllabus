@@ -25,7 +25,6 @@ export const endpoints = {
   "learning-materials": "/learning-materials/",
   "type-materials": "/type-learning-materials/",
   "schedule-groups": "/schedule-groups/",
-  "teaching-activity-types": "/teaching-activity-types/",
   majors: "/majors/",
   "update-major": (majorId) => `/majors/${majorId}/`,
   "training-programs": "/training-programs/",
@@ -72,6 +71,50 @@ export default axios.create({
   baseURL: process.env.REACT_APP_BASE_URL,
 });
 
+let refreshPromise = null;
+
+const clearAuthCookies = () => {
+  cookies.remove("token", {path: "/"});
+  cookies.remove("refresh_token", {path: "/"});
+  cookies.remove("refreshToken", {path: "/"});
+};
+
+const redirectToLogin = () => {
+  clearAuthCookies();
+  if (window.location.pathname !== "/login") {
+    window.location.href = "/login";
+  }
+};
+
+const requestNewAccessToken = async (refreshToken) => {
+  const res = await axios.post(
+    `${process.env.REACT_APP_BASE_URL}/o/token/`,
+    new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: CLIENT_ID,
+      client_secret: CLIENT_SECRET,
+    }),
+    {
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+    },
+  );
+
+  const newToken = res?.data?.access_token;
+  if (!newToken) {
+    throw new Error("No access token returned from refresh");
+  }
+
+  cookies.save("token", newToken, {path: "/"});
+  if (res.data?.refresh_token) {
+    cookies.save("refresh_token", res.data.refresh_token, {path: "/"});
+    cookies.remove("refreshToken", {path: "/"});
+  }
+  return newToken;
+};
+
 export const authApis = () => {
   const token = cookies.load("token");
   const headers = {};
@@ -95,47 +138,27 @@ export const authApis = () => {
       }
 
       originalRequest._retry = true;
-      const refreshToken = cookies.load("refreshToken");
+      const refreshToken =
+        cookies.load("refresh_token") || cookies.load("refreshToken");
 
       if (!refreshToken) {
-        cookies.remove("token", {path: "/"});
-        cookies.remove("refreshToken", {path: "/"});
-        window.location.href = "/login";
+        redirectToLogin();
         return Promise.reject(error);
       }
 
       try {
-        const res = await axios.post(
-          `${process.env.REACT_APP_BASE_URL}/o/token/`,
-          new URLSearchParams({
-            grant_type: "refresh_token",
-            refresh_token: refreshToken,
-            client_id: CLIENT_ID,
-            client_secret: CLIENT_SECRET,
-          }),
-          {
-            headers: {
-              "Content-Type": "application/x-www-form-urlencoded",
-            },
-          },
-        );
-
-        const newToken = res?.data?.access_token;
-        if (!newToken) {
-          throw new Error("No access token returned from refresh");
+        if (!refreshPromise) {
+          refreshPromise = requestNewAccessToken(refreshToken).finally(() => {
+            refreshPromise = null;
+          });
         }
 
-        cookies.save("token", newToken, {path: "/"});
-        if (res.data?.refresh_token) {
-          cookies.save("refreshToken", res.data.refresh_token, {path: "/"});
-        }
+        const newToken = await refreshPromise;
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
         return instance(originalRequest);
       } catch (refreshErr) {
         console.error("Refresh token expired or failed", refreshErr);
-        cookies.remove("token", {path: "/"});
-        cookies.remove("refreshToken", {path: "/"});
-        window.location.href = "/login";
+        redirectToLogin();
         return Promise.reject(refreshErr);
       }
     },

@@ -20,6 +20,7 @@ import {
 import StyleControls from "./StyleControls";
 import CustomColumnSection from "./CustomColumnSection";
 import ScheduleActivitySection from "./ScheduleActivitySection";
+import PageOrientationSection from "./PageOrientationSection";
 import CustomColumnModal from "./CustomColumnModal";
 import DrawerFooterActions from "./DrawerFooterActions";
 import { BlockDrawerTitle, BlockDrawerHeaderActions } from "./BlockDrawerHeader";
@@ -81,6 +82,8 @@ export const BlockFormatDrawer = ({
     setDraftCustomColumns,
     draftActivityTypes,
     setDraftActivityTypes,
+    pageOrientation,
+    setPageOrientation,
     handleUndo,
     handleRedo,
     canUndo,
@@ -268,6 +271,25 @@ export const BlockFormatDrawer = ({
   };
 
   const handleUpdateColumnLabel = (colMeta, newLabel) => {
+    if (colMeta.isScheduleActivity) {
+      const trimmed = String(newLabel || "").trim();
+      if (!trimmed) return;
+      const dup = draftActivityTypes.some(
+        (a, idx) =>
+          idx !== colMeta.activityIndex &&
+          String(a.name || "").trim().toLowerCase() === trimmed.toLowerCase(),
+      );
+      if (dup) {
+        message.warning("Tên hoạt động này đã tồn tại trong mẫu.");
+        return;
+      }
+      setDraftActivityTypes((prev) =>
+        prev.map((a, idx) =>
+          idx === colMeta.activityIndex ? { ...a, name: trimmed } : a,
+        ),
+      );
+      return;
+    }
     if (!colMeta.isCustom) {
       const colKey = colMeta.key || `col_${colMeta.ci}`;
       const next = { ...tableLabelOverrides };
@@ -308,6 +330,7 @@ export const BlockFormatDrawer = ({
             column_overrides: columnOverrides,
             column_widths_formula: columnWidthFormula,
             cell_alignments: cellAlignments,
+            page_orientation: pageOrientation,
             ...(isScheduleBlock ? { activity_types: draftActivityTypes } : {}),
           },
         }
@@ -331,6 +354,7 @@ export const BlockFormatDrawer = ({
         column_overrides: columnOverrides,
         column_widths_formula: columnWidthFormula,
         cell_alignments: cellAlignments,
+        page_orientation: pageOrientation,
         ...(isScheduleBlock ? { activity_types: draftActivityTypes } : {}),
       },
       new_custom_columns: newCols.map((c) => ({
@@ -553,6 +577,15 @@ export const BlockFormatDrawer = ({
             tableCode={tableCode}
             isDisplayTypeSupported={isDisplayTypeSupported}
           />
+
+          {isTableBlock && (
+            <PageOrientationSection
+              value={pageOrientation}
+              onChange={setPageOrientation}
+              colCount={effectiveTableCols.length}
+              isScheduleBlock={isScheduleBlock}
+            />
+          )}
 
           {isTableBlock && supportsCustomColumn && (
             <div>

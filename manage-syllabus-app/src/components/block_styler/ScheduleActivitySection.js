@@ -1,102 +1,172 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import { Divider, Button, Input, Tag, Tooltip, message } from "antd";
 import {
   PlusOutlined,
   DeleteOutlined,
-  ArrowUpOutlined,
-  ArrowDownOutlined,
+  DragOutlined,
   AppstoreAddOutlined,
+  EditOutlined,
+  CheckOutlined,
+  CloseOutlined,
 } from "@ant-design/icons";
-import TeachingActivityService from "../../services/teachingActivityService";
-import { DEFAULT_SCHEDULE_ACTIVITIES } from "./constants";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+  useSortable,
+  arrayMove,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
-const ActivityRowItem = ({
+const SortableActivityRow = ({
+  sortableId,
   item,
   index,
   total,
-  onMoveUp,
-  onMoveDown,
+  onRename,
   onRemove,
 }) => {
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState(item.name || "");
   const canDelete = total > 1;
 
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: sortableId });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.45 : 1,
+  };
+
+  const startEdit = () => {
+    setDraftName(item.name || "");
+    setEditing(true);
+  };
+
+  const commitEdit = () => {
+    const trimmed = draftName.trim();
+    if (!trimmed) {
+      message.warning("Tên cột hoạt động không được để trống.");
+      return;
+    }
+    const ok = onRename(index, trimmed);
+    if (ok !== false) {
+      setEditing(false);
+    }
+  };
+
+  const cancelEdit = () => {
+    setDraftName(item.name || "");
+    setEditing(false);
+  };
+
   return (
-    <div className="p-2 bg-indigo-50/50 border border-indigo-200 rounded-md flex items-center justify-between gap-2 hover:bg-indigo-50 transition-colors">
-      <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
-        <span className="text-[11px] font-bold text-indigo-900 truncate">
-          {index + 1}. {item.name}
-        </span>
-        {item.is_draft && (
-          <Tag color="orange" className="mr-0 text-[10px]">
-            Mới
-          </Tag>
-        )}
-        <Tag color="geekblue" className="mr-0 text-[10px]">
-          2 cột (HĐ + Giờ)
-        </Tag>
-      </div>
-      <div className="flex items-center gap-0.5 shrink-0">
-        <Tooltip title="Đưa lên trước">
-          <Button
-            size="small"
-            type="text"
-            disabled={index === 0}
-            icon={<ArrowUpOutlined className="text-[11px]" />}
-            onClick={() => onMoveUp(index)}
-          />
-        </Tooltip>
-        <Tooltip title="Đưa xuống sau">
-          <Button
-            size="small"
-            type="text"
-            disabled={index === total - 1}
-            icon={<ArrowDownOutlined className="text-[11px]" />}
-            onClick={() => onMoveDown(index)}
-          />
-        </Tooltip>
-        <Tooltip
-          title={
-            canDelete
-              ? "Gỡ khỏi phiên bản đề cương mẫu này"
-              : "Cần giữ tối thiểu 1 hoạt động dạy & học"
-          }
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="p-2 bg-indigo-50/50 border border-indigo-200 rounded-md flex items-center justify-between gap-2 hover:bg-indigo-50 transition-colors"
+    >
+      <div className="flex-1 min-w-0 flex items-center gap-1.5">
+        <div
+          {...attributes}
+          {...listeners}
+          className="cursor-grab p-1 text-indigo-400 hover:text-indigo-600 transition-colors shrink-0"
+          title="Kéo thả đổi thứ tự cột"
         >
-          <Button
-            size="small"
-            type="text"
-            danger
-            disabled={!canDelete}
-            icon={<DeleteOutlined />}
-            onClick={() => onRemove(index)}
-          />
-        </Tooltip>
+          <DragOutlined />
+        </div>
+
+        {editing ? (
+          <div className="flex items-center gap-1 flex-1 min-w-0">
+            <Input
+              size="small"
+              autoFocus
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+              onPressEnter={(e) => {
+                e.preventDefault();
+                commitEdit();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") cancelEdit();
+              }}
+              className="text-xs flex-1"
+              maxLength={150}
+            />
+            <Tooltip title="Lưu tên cột">
+              <Button
+                size="small"
+                type="primary"
+                icon={<CheckOutlined className="text-[11px]" />}
+                onClick={commitEdit}
+              />
+            </Tooltip>
+            <Tooltip title="Hủy">
+              <Button
+                size="small"
+                type="text"
+                icon={<CloseOutlined className="text-[11px]" />}
+                onClick={cancelEdit}
+              />
+            </Tooltip>
+          </div>
+        ) : (
+          <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
+            <span
+              className="text-[11px] font-bold text-indigo-900 truncate cursor-pointer"
+              title="Nhấn đúp để sửa tên cột"
+              onDoubleClick={startEdit}
+            >
+              {index + 1}. {item.name}
+            </span>
+            <Tag color="geekblue" className="mr-0 text-[10px]">
+              2 cột (HĐ + Giờ)
+            </Tag>
+          </div>
+        )}
       </div>
-    </div>
-  );
-};
 
-const QuickAddCatalogBar = ({ availableCatalog, onSelectCatalog }) => {
-  if (availableCatalog.length === 0) return null;
-
-  return (
-    <div className="mb-2.5">
-      <span className="text-[11px] text-gray-500 font-medium block mb-1">
-        Thêm nhanh từ danh mục có sẵn:
-      </span>
-      <div className="flex flex-wrap gap-1.5">
-        {availableCatalog.map((cat) => (
-          <Button
-            key={cat.id}
-            size="small"
-            type="dashed"
-            icon={<PlusOutlined className="text-[10px]" />}
-            className="text-xs text-indigo-700 border-indigo-300 hover:border-indigo-500 bg-white"
-            onClick={() => onSelectCatalog(cat)}
+      {!editing && (
+        <div className="flex items-center gap-0.5 shrink-0">
+          <Tooltip title="Sửa tên cột">
+            <Button
+              size="small"
+              type="text"
+              icon={<EditOutlined className="text-[11px] text-indigo-600" />}
+              onClick={startEdit}
+            />
+          </Tooltip>
+          <Tooltip
+            title={
+              canDelete
+                ? "Gỡ khỏi phiên bản đề cương mẫu này"
+                : "Cần giữ tối thiểu 1 hoạt động dạy & học"
+            }
           >
-            {cat.name}
-          </Button>
-        ))}
-      </div>
+            <Button
+              size="small"
+              type="text"
+              danger
+              disabled={!canDelete}
+              icon={<DeleteOutlined />}
+              onClick={() => onRemove(index)}
+            />
+          </Tooltip>
+        </div>
+      )}
     </div>
   );
 };
@@ -106,66 +176,62 @@ export const ScheduleActivitySection = ({
   activityTypes = [],
   onChangeActivityTypes,
 }) => {
-  const [catalog, setCatalog] = useState(DEFAULT_SCHEDULE_ACTIVITIES);
   const [newName, setNewName] = useState("");
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+  );
+
+  const sortableIds = useMemo(
+    () => activityTypes.map((item, idx) => String(item.id ?? `act_${idx}`)),
+    [activityTypes],
+  );
 
   const isScheduleBlock =
     tableCode === "teaching_schedule" || tableCode === "teaching_sessions";
 
-  useEffect(() => {
-    if (!isScheduleBlock) return;
-    TeachingActivityService.getActivityTypes()
-      .then((list) => {
-        if (list.length > 0) setCatalog(list);
-      })
-      .catch(() => {});
-  }, [isScheduleBlock]);
-
-  const availableCatalog = useMemo(() => {
-    const activeNames = new Set(
-      (activityTypes || []).map((a) => String(a.name || "").trim().toLowerCase()),
-    );
-    return catalog.filter(
-      (c) => !activeNames.has(String(c.name || "").trim().toLowerCase()),
-    );
-  }, [catalog, activityTypes]);
-
   if (!isScheduleBlock) return null;
 
-  const handleAddFromCatalog = (catItem) => {
-    onChangeActivityTypes([
-      ...activityTypes,
-      { id: catItem.id, name: catItem.name },
-    ]);
+  const isDuplicateName = (candidate, ignoreIdx = -1) =>
+    activityTypes.some(
+      (a, idx) =>
+        idx !== ignoreIdx &&
+        String(a.name || "").trim().toLowerCase() === candidate.toLowerCase(),
+    );
+
+  const handleRename = (idx, nextName) => {
+    if (isDuplicateName(nextName, idx)) {
+      message.warning("Tên hoạt động này đã tồn tại trong mẫu.");
+      return false;
+    }
+    const next = activityTypes.map((item, i) =>
+      i === idx ? { ...item, name: nextName } : item,
+    );
+    onChangeActivityTypes(next);
+    return true;
   };
 
   const handleCreateCustomActivity = () => {
     const trimmed = newName.trim();
     if (!trimmed) return;
-    const isDuplicate = activityTypes.some(
-      (a) => String(a.name || "").trim().toLowerCase() === trimmed.toLowerCase(),
-    );
-    if (isDuplicate) {
+    if (isDuplicateName(trimmed)) {
       message.warning("Hoạt động này đã có trong danh sách của mẫu.");
       return;
     }
-    const matchedCatalog = catalog.find(
-      (c) => String(c.name || "").trim().toLowerCase() === trimmed.toLowerCase(),
-    );
-    const nextItem = matchedCatalog
-      ? { id: matchedCatalog.id, name: matchedCatalog.name }
-      : { id: `draft_${Date.now()}`, name: trimmed, is_draft: true };
-
-    onChangeActivityTypes([...activityTypes, nextItem]);
+    onChangeActivityTypes([
+      ...activityTypes,
+      { id: Date.now(), name: trimmed },
+    ]);
     setNewName("");
   };
 
-  const handleMove = (fromIdx, toIdx) => {
-    if (toIdx < 0 || toIdx >= activityTypes.length) return;
-    const next = [...activityTypes];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
-    onChangeActivityTypes(next);
+  const handleDragEnd = (event) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = sortableIds.indexOf(String(active.id));
+    const newIndex = sortableIds.indexOf(String(over.id));
+    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
+    onChangeActivityTypes(arrayMove(activityTypes, oldIndex, newIndex));
   };
 
   const handleRemove = (idx) => {
@@ -187,27 +253,33 @@ export const ScheduleActivitySection = ({
       </div>
 
       <div className="text-[11px] text-gray-500 mb-2.5 bg-slate-50 p-2 rounded border border-slate-100">
-        Tùy chỉnh các cột hoạt động áp dụng riêng cho phiên bản đề cương mẫu này.
+        Kéo thả để đổi thứ tự, nhấn biểu tượng bút hoặc nhấn đúp để sửa tên cột.
       </div>
 
-      <div className="space-y-1.5 mb-3">
-        {activityTypes.map((item, idx) => (
-          <ActivityRowItem
-            key={`${item.id ?? item.name}_${idx}`}
-            item={item}
-            index={idx}
-            total={activityTypes.length}
-            onMoveUp={(i) => handleMove(i, i - 1)}
-            onMoveDown={(i) => handleMove(i, i + 1)}
-            onRemove={handleRemove}
-          />
-        ))}
-      </div>
-
-      <QuickAddCatalogBar
-        availableCatalog={availableCatalog}
-        onSelectCatalog={handleAddFromCatalog}
-      />
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleDragEnd}
+      >
+        <SortableContext
+          items={sortableIds}
+          strategy={verticalListSortingStrategy}
+        >
+          <div className="space-y-1.5 mb-3">
+            {activityTypes.map((item, idx) => (
+              <SortableActivityRow
+                key={sortableIds[idx]}
+                sortableId={sortableIds[idx]}
+                item={item}
+                index={idx}
+                total={activityTypes.length}
+                onRename={handleRename}
+                onRemove={handleRemove}
+              />
+            ))}
+          </div>
+        </SortableContext>
+      </DndContext>
 
       <div className="flex items-center gap-1.5">
         <Input

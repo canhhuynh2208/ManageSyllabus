@@ -188,8 +188,12 @@ class BlockProcessor:
             if content_style.get("line_spacing") is not None:
                 title_style["line_spacing"] = content_style["line_spacing"]
 
-        is_schedule = code in {"teaching_schedule", "teaching_sessions"}
-        if is_schedule:
+        use_landscape = cls._should_use_landscape(
+            block,
+            resolved_table_code,
+            col_count=cls._estimate_reference_col_count(block, resolved_table_code, custom_columns),
+        )
+        if use_landscape:
             cls._add_landscape_section(doc)
 
         heading_text = cls._format_sub_heading_text(block.name, sub_position)
@@ -230,12 +234,68 @@ class BlockProcessor:
                 TableManager._apply_label_overrides_to_table(
                     tbl, resolved_table_code, label_overrides, block_config=block.config
                 )
-            
-        StyleManager._format_paragraphs(new_paras, content_style, named_styles)
-        StyleManager._format_tables(target_tables, block, block_layout, content_style, custom_columns=custom_columns)
 
-        if is_schedule:
+        StyleManager._format_paragraphs(new_paras, content_style, named_styles)
+        StyleManager._format_tables(
+            target_tables,
+            block,
+            block_layout,
+            content_style,
+            custom_columns=custom_columns,
+            is_landscape=use_landscape,
+            printable_width=cls._get_current_printable_width(doc),
+        )
+
+        if use_landscape:
             cls._restore_portrait_section(doc)
+
+    @staticmethod
+    def _should_use_landscape(
+        block: TemplateBlock,
+        resolved_code: str,
+        col_count: int | None = None,
+    ) -> bool:
+        orientation = str((block.config or {}).get("page_orientation") or "auto").strip().lower()
+        if orientation == "landscape":
+            return True
+        if orientation == "portrait":
+            return False
+        if resolved_code in {"teaching_schedule", "teaching_sessions"}:
+            return True
+        return col_count is not None and col_count >= 10
+
+    @staticmethod
+    def _estimate_reference_col_count(
+        block: TemplateBlock,
+        resolved_code: str,
+        custom_columns: list[dict] | None = None,
+    ) -> int:
+        extra = len(custom_columns or [])
+        if resolved_code in {"teaching_schedule", "teaching_sessions"}:
+            acts = (block.config or {}).get("activity_types")
+            act_cnt = len(acts) if isinstance(acts, list) and acts else 3
+            return 5 + 2 * act_cnt + extra
+        base_map = {
+            "assessment_method": 5,
+            "assessment_methods": 5,
+            "credit": 4,
+            "learning_material": 4,
+            "course_learning_outcomes": 3,
+            "objective_outcomes": 3,
+            "objectives_and_outcomes": 3,
+            "requirement_subject": 3,
+        }
+        return base_map.get(resolved_code, 3) + extra
+
+    @staticmethod
+    def _get_current_printable_width(doc: Document) -> int | None:
+        if not getattr(doc, "sections", None):
+            return None
+        sec = doc.sections[-1]
+        if not (sec.page_width and sec.left_margin is not None and sec.right_margin is not None):
+            return None
+        usable = int(sec.page_width) - int(sec.left_margin) - int(sec.right_margin)
+        return usable if usable > 0 else None
 
     @staticmethod
     def _add_landscape_section(doc: Document) -> None:
@@ -293,12 +353,24 @@ class BlockProcessor:
             if content_style.get("line_spacing") is not None and "line_spacing" not in title_style:
                 title_style["line_spacing"] = content_style["line_spacing"]
 
+        raw_cols = schema.get("columns") or []
+        has_row_title = bool(
+            schema.get("firstColumnHeader")
+            or any(isinstance(r, dict) and "rowTitle" in r for r in (schema.get("rows") or []))
+        )
+        est_cols = len(raw_cols) + (1 if has_row_title else 0) + len(custom_columns or [])
+        use_landscape = cls._should_use_landscape(block, resolved_table_code, col_count=est_cols)
+        if use_landscape:
+            cls._add_landscape_section(doc)
+
         heading_text = cls._format_sub_heading_text(block.name, sub_position)
         StyleManager._render_heading(doc, heading_text, named_styles, title_style)
 
         label_overrides = (block_layout or {}).get("label_overrides", {})
         table = cls._create_dynamic_table(doc, schema, data_context, label_overrides, resolved_table_code)
         if not table:
+            if use_landscape:
+                cls._restore_portrait_section(doc)
             return
 
         if custom_columns:
@@ -310,7 +382,18 @@ class BlockProcessor:
         if label_overrides and table:
             TableManager._apply_label_overrides_to_table(table, resolved_table_code, label_overrides)
 
-        StyleManager._format_tables([table], block, block_layout, content_style, custom_columns=custom_columns)
+        StyleManager._format_tables(
+            [table],
+            block,
+            block_layout,
+            content_style,
+            custom_columns=custom_columns,
+            is_landscape=use_landscape,
+            printable_width=cls._get_current_printable_width(doc),
+        )
+
+        if use_landscape:
+            cls._restore_portrait_section(doc)
 
     @classmethod
     def _resolve_table_schema(

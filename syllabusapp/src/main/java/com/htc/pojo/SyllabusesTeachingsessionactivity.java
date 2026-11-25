@@ -34,9 +34,9 @@ public class SyllabusesTeachingsessionactivity implements Serializable {
     @ManyToOne(optional = false)
     private SyllabusesTeachingsession teachingSessionId;
 
-    @JoinColumn(name = "activity_type_id", referencedColumnName = "id")
-    @ManyToOne(optional = false)
-    private SyllabusesTeachingactivitytype activityTypeId;
+    @Basic(optional = false)
+    @Column(name = "name", length = 150)
+    private String name;
 
     @Lob
     @Column(name = "content")
@@ -45,6 +45,10 @@ public class SyllabusesTeachingsessionactivity implements Serializable {
     @Basic(optional = false)
     @Column(name = "hours")
     private double hours;
+
+    @Basic(optional = false)
+    @Column(name = "position")
+    private int position;
 
     @Basic(optional = false)
     @Column(name = "created_date")
@@ -103,21 +107,39 @@ public class SyllabusesTeachingsessionactivity implements Serializable {
     }
 
     /**
-     * Lấy loại hoạt động học tập.
+     * Lấy tên hoạt động học tập.
      *
-     * @return đối tượng loại hoạt động
+     * @return tên hoạt động
      */
-    public SyllabusesTeachingactivitytype getActivityTypeId() {
-        return activityTypeId;
+    public String getName() {
+        return name;
     }
 
     /**
-     * Gán loại hoạt động học tập.
+     * Gán tên hoạt động học tập.
      *
-     * @param activityTypeId đối tượng loại hoạt động
+     * @param name tên hoạt động
      */
-    public void setActivityTypeId(SyllabusesTeachingactivitytype activityTypeId) {
-        this.activityTypeId = activityTypeId;
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    /**
+     * Lấy thứ tự hiển thị hoạt động.
+     *
+     * @return vị trí hoạt động
+     */
+    public int getPosition() {
+        return position;
+    }
+
+    /**
+     * Gán thứ tự hiển thị hoạt động.
+     *
+     * @param position vị trí hoạt động
+     */
+    public void setPosition(int position) {
+        this.position = position;
     }
 
     /**

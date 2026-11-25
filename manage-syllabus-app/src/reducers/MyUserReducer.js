@@ -5,9 +5,10 @@ const myUserReducer = (current, action) => {
     case "login":
       return action.payload;
     case "logout":
-      cookies.remove("token");
-      cookies.remove("refresh_token");
-      cookies.remove("user");
+      cookies.remove("token", {path: "/"});
+      cookies.remove("refresh_token", {path: "/"});
+      cookies.remove("refreshToken", {path: "/"});
+      cookies.remove("user", {path: "/"});
       return null;
     default:
       return current;

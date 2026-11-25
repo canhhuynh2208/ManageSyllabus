@@ -9,8 +9,10 @@ from handlers.activity_utils import (
 )
 from syllabuses.models import Syllabus, CustomColumnValue
 
-PRINTABLE_TABLE_WIDTH = Inches(6.5)
-PRINTABLE_LANDSCAPE_TABLE_WIDTH = Inches(10.15)
+PRINTABLE_TABLE_WIDTH = Inches(6.48)
+PRINTABLE_LANDSCAPE_TABLE_WIDTH = Inches(10.10)
+COMPACT_COL_THRESHOLD = 12
+ULTRA_COMPACT_COL_THRESHOLD = 14
 SCHEDULE_BASE_WEIGHTS = [850, 2600, 900, 1800, 650, 2000, 650, 1800, 650, 1300, 1300]
 NESTED_TABLES = {"course_learning_outcomes", "assessment_method"}
 APPEND_ALL_TABLES = {"teaching_schedule"}
@@ -313,23 +315,29 @@ class TableManager:
         formula: str | None = None,
         table_code: str | None = None,
         block_config: dict | None = None,
+        is_landscape: bool | None = None,
+        printable_width: int | None = None,
     ) -> None:
         if not getattr(table, "columns", None) or len(table.columns) == 0:
             return
         col_count = len(table.columns)
-        is_schedule = table_code in APPEND_ALL_TABLES or col_count >= 11
-        printable_width = cls.PRINTABLE_LANDSCAPE_TABLE_WIDTH if is_schedule else cls.PRINTABLE_TABLE_WIDTH
+        is_schedule = table_code in APPEND_ALL_TABLES
+        use_landscape = is_landscape if is_landscape is not None else (is_schedule or col_count >= 10)
+        target_width = printable_width or (
+            cls.PRINTABLE_LANDSCAPE_TABLE_WIDTH if use_landscape else cls.PRINTABLE_TABLE_WIDTH
+        )
         weights = cls._resolve_weights(formula, col_count, is_schedule, block_config=block_config)
 
         if not weights:
-            col_width = int(printable_width / col_count)
+            col_width = int(target_width / col_count)
             col_widths = [col_width] * col_count
         else:
             total_w = sum(weights)
-            col_widths = [int(printable_width * (w / total_w)) for w in weights]
+            col_widths = [int(target_width * (w / total_w)) for w in weights]
 
         table.autofit = False
         cls._apply_widths_to_cells(table, col_widths)
+        cls._apply_compact_table_layout(table, col_count)
 
     @classmethod
     def _resolve_weights(
@@ -358,22 +366,87 @@ class TableManager:
         return None
 
     @staticmethod
-    def _apply_widths_to_cells(table, col_widths: list) -> None:
+    def _set_table_grid_and_width(table, dxa_widths: list[int]) -> None:
         w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-        for idx, col in enumerate(table.columns):
-            if idx < len(col_widths):
-                col.width = col_widths[idx]
+        tbl = table._tbl
+        tbl_pr = tbl.tblPr
+        if tbl_pr is None:
+            tbl_pr = etree.Element(f"{{{w_ns}}}tblPr")
+            tbl.insert(0, tbl_pr)
+
+        tbl_w = tbl_pr.find(f"{{{w_ns}}}tblW")
+        if tbl_w is None:
+            tbl_w = etree.SubElement(tbl_pr, f"{{{w_ns}}}tblW")
+        tbl_w.set(f"{{{w_ns}}}w", str(sum(dxa_widths)))
+        tbl_w.set(f"{{{w_ns}}}type", "dxa")
+
+        tbl_layout = tbl_pr.find(f"{{{w_ns}}}tblLayout")
+        if tbl_layout is None:
+            tbl_layout = etree.SubElement(tbl_pr, f"{{{w_ns}}}tblLayout")
+        tbl_layout.set(f"{{{w_ns}}}type", "fixed")
+
+        tbl_grid = tbl.find(f"{{{w_ns}}}tblGrid")
+        if tbl_grid is None:
+            tbl_grid = etree.Element(f"{{{w_ns}}}tblGrid")
+            tbl.insert(1, tbl_grid)
+        tbl_grid.clear()
+        for w in dxa_widths:
+            gc = etree.SubElement(tbl_grid, f"{{{w_ns}}}gridCol")
+            gc.set(f"{{{w_ns}}}w", str(w))
+
+    @classmethod
+    def _apply_widths_to_cells(cls, table, col_widths: list) -> None:
+        w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        dxa_widths = [max(300, int(int(w) / 635)) for w in col_widths]
+        cls._set_table_grid_and_width(table, dxa_widths)
+
+        for tr in table._tbl.findall(f"{{{w_ns}}}tr"):
+            col_cursor = 0
+            for tc in tr.findall(f"{{{w_ns}}}tc"):
+                tc_pr = tc.find(f"{{{w_ns}}}tcPr")
+                if tc_pr is None:
+                    tc_pr = etree.Element(f"{{{w_ns}}}tcPr")
+                    tc.insert(0, tc_pr)
+                grid_span_el = tc_pr.find(f"{{{w_ns}}}gridSpan")
+                span = int(grid_span_el.get(f"{{{w_ns}}}val", "1")) if grid_span_el is not None else 1
+                span_end = min(col_cursor + span, len(dxa_widths))
+                span_dxa = sum(dxa_widths[col_cursor:span_end]) if col_cursor < len(dxa_widths) else 300
+                tc_w = tc_pr.find(f"{{{w_ns}}}tcW")
+                if tc_w is None:
+                    tc_w = etree.SubElement(tc_pr, f"{{{w_ns}}}tcW")
+                tc_w.set(f"{{{w_ns}}}w", str(span_dxa))
+                tc_w.set(f"{{{w_ns}}}type", "dxa")
+                col_cursor += span
+
+    @staticmethod
+    def _apply_compact_table_layout(table, col_count: int) -> None:
+        if col_count < COMPACT_COL_THRESHOLD:
+            return
+        w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        lr_margin = 45 if col_count >= ULTRA_COMPACT_COL_THRESHOLD else 60
+        tb_margin = 35 if col_count >= ULTRA_COMPACT_COL_THRESHOLD else 45
+        tbl_pr = table._tbl.tblPr
+        if tbl_pr is not None:
+            cell_mar = tbl_pr.find(f"{{{w_ns}}}tblCellMar")
+            if cell_mar is None:
+                cell_mar = etree.SubElement(tbl_pr, f"{{{w_ns}}}tblCellMar")
+            cell_mar.clear()
+            for side, val in (("top", tb_margin), ("bottom", tb_margin), ("left", lr_margin), ("right", lr_margin)):
+                el = etree.SubElement(cell_mar, f"{{{w_ns}}}{side}")
+                el.set(f"{{{w_ns}}}w", str(val))
+                el.set(f"{{{w_ns}}}type", "dxa")
+
+        max_pt = Pt(8.5) if col_count >= ULTRA_COMPACT_COL_THRESHOLD else Pt(9.0)
+        visited = set()
         for row in table.rows:
-            for idx, cell in enumerate(row.cells):
-                if idx < len(col_widths):
-                    cell.width = col_widths[idx]
-                    tcPr = cell._element.get_or_add_tcPr()
-                    tcW = tcPr.find(f"{{{w_ns}}}tcW")
-                    if tcW is None:
-                        tcW = etree.SubElement(tcPr, f"{{{w_ns}}}tcW")
-                    dxa_val = int(int(col_widths[idx]) / 635)
-                    tcW.set(f"{{{w_ns}}}w", str(dxa_val))
-                    tcW.set(f"{{{w_ns}}}type", "dxa")
+            for cell in row.cells:
+                if cell._tc in visited:
+                    continue
+                visited.add(cell._tc)
+                for p in cell.paragraphs:
+                    for run in p.runs:
+                        if run.font.size is None or run.font.size > max_pt:
+                            run.font.size = max_pt
 
     COLUMN_KEY_PATTERNS = {
         "credit": {

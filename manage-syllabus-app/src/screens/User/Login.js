@@ -63,18 +63,23 @@ const Login = () => {
     }
     try {
       setLoading(true);
-      const res = await Apis.post(
-        endpoints["login"],
-        `grant_type=password&username=${cleanData.username}&password=${cleanData.password}&client_id=${CLIENT_ID}&client_secret=${CLIENT_SECRET}`,
-        {
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-        },
-      );
+      const payload = new URLSearchParams({
+        grant_type: "password",
+        username: cleanData.username,
+        password: cleanData.password,
+        client_id: CLIENT_ID,
+        client_secret: CLIENT_SECRET,
+      });
 
-      cookies.save("token", res.data.access_token);
-      cookies.save("refresh_token", res.data.refresh_token);
+      const res = await Apis.post(endpoints["login"], payload, {
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+      });
+
+      cookies.save("token", res.data.access_token, {path: "/"});
+      cookies.save("refresh_token", res.data.refresh_token, {path: "/"});
+      cookies.remove("refreshToken", {path: "/"});
       const user = await authApis().get(endpoints["profile"]);
       console.log(user);
       dispatch({

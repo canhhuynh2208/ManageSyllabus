@@ -61,7 +61,7 @@ const CustomCell = (props) => {
   const isRowTitle = props.colDef.field === "rowTitle";
 
   return (
-    <div className={`w-full h-full relative group flex flex-col ${isRowTitle ? "bg-slate-50 font-medium" : ""}`}>
+    <div className={`w-full h-full relative group flex flex-col ${isRowTitle ? "font-medium" : ""}`}>
       <Input.TextArea
         variant="borderless"
         value={props.value || ""}

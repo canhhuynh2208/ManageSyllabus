@@ -62,42 +62,64 @@ const resolveActivityMeta = (typeName, idx = 0) => {
   };
 };
 
-const findActivityRecord = (activities, typeId) => {
+const normalizeName = (val) => String(val || "").trim().toLowerCase();
+
+const getActivityName = (act) =>
+  String(act?.name || act?.activity_type?.name || "").trim();
+
+const findActivityRecord = (activities, targetName) => {
   if (!Array.isArray(activities)) return null;
+  const targetNorm = normalizeName(targetName);
   return (
-    activities.find(
-      (act) =>
-        Number(act?.activity_type_id ?? act?.activity_type?.id) ===
-        Number(typeId),
-    ) || null
+    activities.find((act) => normalizeName(getActivityName(act)) === targetNorm) ||
+    null
   );
 };
 
-const upsertActivityList = (activities, activityType, field, val) => {
+const upsertActivityList = (activities, activityName, field, val) => {
   const currentActs = Array.isArray(activities) ? [...activities] : [];
+  const targetNorm = normalizeName(activityName);
   const existingIdx = currentActs.findIndex(
-    (act) =>
-      Number(act?.activity_type_id ?? act?.activity_type?.id) ===
-      Number(activityType.id),
+    (act) => normalizeName(getActivityName(act)) === targetNorm,
   );
 
   if (existingIdx < 0) {
     return [
       ...currentActs,
       {
-        activity_type_id: activityType.id,
-        activity_type: {id: activityType.id, name: activityType.name},
+        name: activityName,
         content: field === "content" ? val : "",
         hours: field === "hours" ? val : 0,
+        position: currentActs.length,
       },
     ];
   }
 
   return currentActs.map((act, idx) =>
     idx === existingIdx
-      ? {...act, activity_type_id: activityType.id, [field]: val}
+      ? {...act, name: activityName, [field]: val}
       : act,
   );
+};
+
+const mergeSessionActivityColumns = (templateActivities, sessionActivities) => {
+  const merged = [];
+  const seen = new Set();
+  (templateActivities || []).forEach((t) => {
+    const name = String(t?.name || "").trim();
+    const norm = normalizeName(name);
+    if (!norm || seen.has(norm)) return;
+    seen.add(norm);
+    merged.push({name});
+  });
+  (sessionActivities || []).forEach((act) => {
+    const name = getActivityName(act);
+    const norm = normalizeName(name);
+    if (!norm || seen.has(norm)) return;
+    seen.add(norm);
+    merged.push({name});
+  });
+  return merged;
 };
 
 const resolveScheduleGroupKey = (groupName = "") => {
@@ -109,32 +131,27 @@ const resolveScheduleGroupKey = (groupName = "") => {
   return "morning";
 };
 
-const computeScheduleHours = (referenceData, activityTypes) => {
+const computeScheduleHours = (referenceData) => {
   const hoursMap = {};
   let teachingHours = 0;
-  const activeIds = new Set((activityTypes || []).map((t) => Number(t.id)));
-  const typeMap = new Map(
-    (activityTypes || []).map((t) => [Number(t.id), t.name]),
-  );
 
   (referenceData || []).forEach((group) => {
     (group?.teaching_sessions || []).forEach((session) => {
       if (!Array.isArray(session?.session_activities)) return;
       session.session_activities.forEach((act) => {
-        const typeId = Number(act?.activity_type_id ?? act?.activity_type?.id);
-        if (!typeId) return;
-        if (activeIds.size > 0 && !activeIds.has(typeId)) return;
+        const actName = getActivityName(act);
+        const key = normalizeName(actName);
+        if (!key) return;
         const hours = Number(act?.hours || 0);
-        hoursMap[typeId] = (hoursMap[typeId] || 0) + hours;
-        const typeName = typeMap.get(typeId) || act?.activity_type?.name || "";
-        if (!resolveActivityMeta(typeName).isSelfStudy) {
+        hoursMap[key] = (hoursMap[key] || 0) + hours;
+        if (!resolveActivityMeta(actName).isSelfStudy) {
           teachingHours += hours;
         }
       });
     });
   });
 
-  return {hoursByType: hoursMap, totalTeachingHours: teachingHours};
+  return {hoursByName: hoursMap, totalTeachingHours: teachingHours};
 };
 
 const ActivityInputsRow = ({
@@ -144,20 +161,24 @@ const ActivityInputsRow = ({
   readOnly,
   onActivityChange,
 }) => {
-  const colSpan = Math.max(8, Math.floor(24 / activityTypes.length));
+  const columns = mergeSessionActivityColumns(
+    activityTypes,
+    session.session_activities,
+  );
+  const colSpan = Math.max(8, Math.floor(24 / Math.max(1, columns.length)));
 
   return (
-    <Row gutter={16} className="mt-4">
-      {activityTypes.map((item, idx) => {
+    <Row gutter={[16, 16]} className="mt-4">
+      {columns.map((item, idx) => {
         const meta = resolveActivityMeta(item.name, idx);
-        const found = findActivityRecord(session.session_activities, item.id);
+        const found = findActivityRecord(session.session_activities, item.name);
         const currentContent = found?.content ?? "";
         const currentHours = Number(found?.hours ?? 0);
         const customTitle =
           (meta.labelKey && scheduleLabels[meta.labelKey]) || item.name;
 
         return (
-          <Col span={colSpan} key={item.id}>
+          <Col span={colSpan} key={`${item.name}_${idx}`}>
             <div className="bg-white border border-gray-200 p-3 rounded-lg shadow-sm">
               <div
                 className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${meta.color}`}
@@ -171,7 +192,7 @@ const ActivityInputsRow = ({
                 value={currentContent}
                 disabled={readOnly}
                 onChange={(e) =>
-                  onActivityChange(item, "content", e.target.value)
+                  onActivityChange(item.name, "content", e.target.value)
                 }
               />
               <div className="flex items-center gap-2">
@@ -186,7 +207,7 @@ const ActivityInputsRow = ({
                   value={currentHours}
                   disabled={readOnly}
                   onChange={(val) =>
-                    onActivityChange(item, "hours", Number(val || 0))
+                    onActivityChange(item.name, "hours", Number(val || 0))
                   }
                 />
               </div>
@@ -225,10 +246,10 @@ const SessionContent = ({
   const effectiveActivityTypes =
     activityTypes.length > 0 ? activityTypes : DEFAULT_ACTIVITY_TYPES;
 
-  const handleActivityChange = (activityType, field, val) => {
+  const handleActivityChange = (activityName, field, val) => {
     const nextActs = upsertActivityList(
       session.session_activities,
-      activityType,
+      activityName,
       field,
       val,
     );
@@ -509,9 +530,6 @@ const getNextSessionNoInGroup = (groupSessions) => {
 
 const TeachingPlanEditor = ({item, readOnly = false}) => {
   const [scheduleGroupOptions, setScheduleGroupOptions] = useState([]);
-  const [fallbackActivityTypes, setFallbackActivityTypes] = useState(
-    DEFAULT_ACTIVITY_TYPES,
-  );
   const hasInitializedRef = useRef(false);
 
   const storeActivityTypes = useSyllabusStore(
@@ -521,8 +539,8 @@ const TeachingPlanEditor = ({item, readOnly = false}) => {
     () =>
       Array.isArray(storeActivityTypes) && storeActivityTypes.length > 0
         ? storeActivityTypes
-        : fallbackActivityTypes,
-    [storeActivityTypes, fallbackActivityTypes],
+        : DEFAULT_ACTIVITY_TYPES,
+    [storeActivityTypes],
   );
 
   const referenceData = useSyllabusStore(
@@ -594,12 +612,6 @@ const TeachingPlanEditor = ({item, readOnly = false}) => {
     TeachingActivityService.getScheduleGroups()
       .then((list) => setScheduleGroupOptions(list))
       .catch(console.error);
-
-    TeachingActivityService.getActivityTypes()
-      .then((list) => {
-        if (list.length > 0) setFallbackActivityTypes(list);
-      })
-      .catch(console.error);
   }, []);
 
   useEffect(() => {
@@ -659,11 +671,11 @@ const TeachingPlanEditor = ({item, readOnly = false}) => {
     const group = {...nextData[groupIdx]};
     const currentSessions = group.teaching_sessions || [];
 
-    const dynamicActs = activityTypes.map((t) => ({
-      activity_type_id: t.id,
-      activity_type: {id: t.id, name: t.name},
+    const dynamicActs = activityTypes.map((t, idx) => ({
+      name: t.name,
       content: "",
       hours: 0,
+      position: idx,
     }));
 
     const newSession = {
@@ -708,9 +720,9 @@ const TeachingPlanEditor = ({item, readOnly = false}) => {
   const practiceCredits = Number(creditInfo?.number_practice || 0);
   const expectedTotalHours = theoryCredits * 15 + practiceCredits * 30;
 
-  const {hoursByType, totalTeachingHours} = useMemo(
-    () => computeScheduleHours(referenceData, activityTypes),
-    [referenceData, activityTypes],
+  const {hoursByName, totalTeachingHours} = useMemo(
+    () => computeScheduleHours(referenceData),
+    [referenceData],
   );
 
   const hourDeviationPercent =
@@ -756,8 +768,8 @@ const TeachingPlanEditor = ({item, readOnly = false}) => {
               {activityTypes.map((t, idx) => {
                 const meta = resolveActivityMeta(t.name, idx);
                 return (
-                  <span key={t.id} className={meta.color}>
-                    {meta.shortLabel}: {hoursByType[Number(t.id)] || 0}h
+                  <span key={`${t.name}_${idx}`} className={meta.color}>
+                    {meta.shortLabel}: {hoursByName[normalizeName(t.name)] || 0}h
                   </span>
                 );
               })}

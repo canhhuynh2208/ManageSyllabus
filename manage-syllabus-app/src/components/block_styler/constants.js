@@ -114,7 +114,7 @@ export const buildScheduleDefaultColumns = (activityTypes) => {
     const [actKey, hrsKey] = useStd
       ? ACTIVITY_STANDARD_KEYS[cat]
       : [`col_act_${suffix}`, `col_hrs_${suffix}`];
-    const shortLabel = useStd ? ACTIVITY_SHORT_LABELS[cat] : act?.name || `HĐ ${idx + 1}`;
+    const shortLabel = act?.name || (useStd ? ACTIVITY_SHORT_LABELS[cat] : `HĐ ${idx + 1}`);
     cols.push({ key: actKey, defaultLabel: `Hoạt động (${shortLabel})` });
     cols.push({ key: hrsKey, defaultLabel: `Số giờ (${shortLabel})` });
   });

@@ -61,6 +61,7 @@ export const useBlockDrawerHistory = ({
   const [tableLabelOverrides, setTableLabelOverrides] = useState({});
   const [draftCustomColumns, setDraftCustomColumns] = useState([]);
   const [draftActivityTypes, setDraftActivityTypes] = useState([]);
+  const [pageOrientation, setPageOrientation] = useState("auto");
 
   const { pushSnapshot, undo, redo, reset, canUndo, canRedo } = useHistoryStack(40);
   const isRestoringRef = useRef(false);
@@ -77,6 +78,7 @@ export const useBlockDrawerHistory = ({
     tableLabelOverrides: { ...tableLabelOverrides },
     draftCustomColumns: [...draftCustomColumns],
     draftActivityTypes: draftActivityTypes.map((a) => ({ ...a })),
+    pageOrientation,
   }), [
     titleStyle,
     contentStyle,
@@ -88,6 +90,7 @@ export const useBlockDrawerHistory = ({
     tableLabelOverrides,
     draftCustomColumns,
     draftActivityTypes,
+    pageOrientation,
   ]);
 
   const applySnapshot = useCallback((snap) => {
@@ -103,6 +106,7 @@ export const useBlockDrawerHistory = ({
     setTableLabelOverrides(snap.tableLabelOverrides || {});
     setDraftCustomColumns(snap.draftCustomColumns || []);
     setDraftActivityTypes(snap.draftActivityTypes || []);
+    setPageOrientation(snap.pageOrientation || "auto");
     setTimeout(() => {
       isRestoringRef.current = false;
     }, 50);
@@ -140,6 +144,8 @@ export const useBlockDrawerHistory = ({
     const resolvedCode = (block.config || {}).table_code || (block.config || {}).code || block.code?.toLowerCase();
     const initActivities = resolveInitialActivities(block.config || {}, resolvedCode);
     setDraftActivityTypes(initActivities);
+    const initOrientation = (block.config || {}).page_orientation || "auto";
+    setPageOrientation(initOrientation);
     const savedFormula = (block.config || {}).column_widths_formula;
     const isSched = resolvedCode === "teaching_schedule" || resolvedCode === "teaching_sessions";
     const defaultFormula = isSched
@@ -178,6 +184,7 @@ export const useBlockDrawerHistory = ({
       tableLabelOverrides: { ...existingLabels },
       draftCustomColumns: [...filtered],
       draftActivityTypes: initActivities.map((a) => ({ ...a })),
+      pageOrientation: initOrientation,
     });
     isInitializedRef.current = true;
   }, [block, blockLayout, customColumns, reset]);
@@ -199,6 +206,7 @@ export const useBlockDrawerHistory = ({
     tableLabelOverrides,
     draftCustomColumns,
     draftActivityTypes,
+    pageOrientation,
     getCurrentSnapshot,
     pushSnapshot,
   ]);
@@ -236,6 +244,7 @@ export const useBlockDrawerHistory = ({
     const resolvedCode = cfg.table_code || cfg.code || block.code?.toLowerCase();
     const initialActs = resolveInitialActivities(cfg, resolvedCode);
     if (!areActivityListsEqual(draftActivityTypes, initialActs)) return true;
+    if ((cfg.page_orientation || "auto") !== pageOrientation) return true;
 
     const savedFormula = (cfg.column_widths_formula || "").trim();
     const isSched = resolvedCode === "teaching_schedule" || resolvedCode === "teaching_sessions";
@@ -272,6 +281,7 @@ export const useBlockDrawerHistory = ({
     tableLabelOverrides,
     draftCustomColumns,
     draftActivityTypes,
+    pageOrientation,
     customColumns,
     isDisplayTypeSupported,
     tableCode,
@@ -298,6 +308,8 @@ export const useBlockDrawerHistory = ({
     setDraftCustomColumns,
     draftActivityTypes,
     setDraftActivityTypes,
+    pageOrientation,
+    setPageOrientation,
     handleUndo,
     handleRedo,
     canUndo,

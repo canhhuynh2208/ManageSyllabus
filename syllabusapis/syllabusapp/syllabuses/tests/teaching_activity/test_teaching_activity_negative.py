@@ -1,4 +1,3 @@
-from django.db import IntegrityError, transaction
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
@@ -12,9 +11,8 @@ from syllabuses.models import (
     ScheduleGroup,
     Subject,
     Syllabus,
-    TeachingActivityType,
     TeachingSession,
-    TeachingSessionActivity,
+    TemplateBlock,
     TemplateSyllabus,
     User,
 )
@@ -47,58 +45,7 @@ class TestTeachingActivityNegative(TestCase):
         )
         self.schedule_group = ScheduleGroup.objects.create(name="Lý thuyết")
 
-    def test_activity_type_read_only_post_disallowed(self):
-        response = self.client.post(
-            "/teaching-activity-types/",
-            {"name": "Học kết hợp"},
-        )
-        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
-
-    def test_activity_type_read_only_delete_disallowed(self):
-        act_type, _ = TeachingActivityType.objects.get_or_create(name="Thi cử")
-        response = self.client.delete(f"/teaching-activity-types/{act_type.id}/")
-        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
-
-    def test_session_activity_missing_required_type_raises_error(self):
-        session = TeachingSession.objects.create(
-            syllabus=self.syllabus,
-            schedule_group=self.schedule_group,
-            session_no=1,
-            content="Nội dung",
-        )
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                TeachingSessionActivity.objects.create(
-                    teaching_session=session,
-                    activity_type=None,
-                    content="Học bài",
-                    hours=2.0,
-                )
-
-    def test_session_activity_duplicate_type_in_same_session_raises_error(self):
-        act_type, _ = TeachingActivityType.objects.get_or_create(name="Trực tiếp")
-        session = TeachingSession.objects.create(
-            syllabus=self.syllabus,
-            schedule_group=self.schedule_group,
-            session_no=1,
-            content="Nội dung",
-        )
-        TeachingSessionActivity.objects.create(
-            teaching_session=session,
-            activity_type=act_type,
-            content="Lần 1",
-            hours=1.5,
-        )
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                TeachingSessionActivity.objects.create(
-                    teaching_session=session,
-                    activity_type=act_type,
-                    content="Lần 2 trùng loại",
-                    hours=2.0,
-                )
-
-    def test_serializer_rejects_nonexistent_activity_type_id(self):
+    def test_serializer_ignores_blank_activity_name(self):
         serializer = SyllabusDetailSerializer(instance=self.syllabus)
         payload = [
             {
@@ -106,21 +53,21 @@ class TestTeachingActivityNegative(TestCase):
                 "teaching_sessions": [
                     {
                         "session_no": 1,
-                        "content": "Buổi kiểm tra ID sai",
+                        "content": "Buổi kiểm tra tên rỗng",
                         "session_activities": [
-                            {
-                                "activity_type_id": 999999,
-                                "content": "Hoạt động lỗi",
-                                "hours": 2.0,
-                            }
+                            {"name": "   ", "content": "Bỏ qua", "hours": 2.0},
+                            {"name": "Thực hành", "content": "Hợp lệ", "hours": -5},
                         ],
                     }
                 ],
             }
         ]
-        with self.assertRaises(ValidationError) as ctx:
-            serializer._update_teaching_schedule(self.syllabus, payload)
-        self.assertIn("không tồn tại", str(ctx.exception))
+        serializer._update_teaching_schedule(self.syllabus, payload)
+        session = TeachingSession.objects.get(syllabus=self.syllabus, session_no=1)
+        self.assertEqual(session.session_activities.count(), 1)
+        act = session.session_activities.first()
+        self.assertEqual(act.name, "Thực hành")
+        self.assertEqual(act.hours, 0.0)
 
     def test_schedule_sub_renderer_empty_activities_does_not_crash(self):
         item_data = {"session_no": 1, "content": "Rỗng", "session_activities": []}
@@ -153,8 +100,6 @@ class TestTeachingActivityNegative(TestCase):
         self.assertIn("Buổi 1", err_str)
 
     def test_batch_save_empty_activity_types_returns_400(self):
-        from syllabuses.models import TemplateBlock
-
         admin_user = User.objects.create_superuser(
             username="admin_act_neg", password="password", email="admin_neg@ou.edu.vn"
         )
