@@ -254,6 +254,7 @@ const SyllabusEdit = () => {
           store.initData(serverRevision, res.data.main_sections);
         }
         store.setLabelOverrides(res.data.label_overrides || {});
+        store.setTeachingActivityTypes(res.data.teaching_activity_types || []);
         store.setCurrentSyllabus(res.data);
         setSyllabusData(res.data);
         if (res.data.template) {

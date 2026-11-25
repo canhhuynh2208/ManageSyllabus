@@ -1,22 +1,24 @@
+from django.db import IntegrityError, transaction
 from django.test import TestCase
-from django.db import IntegrityError
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
+from handlers.renderers.complex.schedule_renderer import ScheduleSubRenderer
 from syllabuses.models import (
+    Credit,
+    Faculty,
+    Lecturer,
+    ScheduleGroup,
+    Subject,
+    Syllabus,
     TeachingActivityType,
     TeachingSession,
     TeachingSessionActivity,
-    ScheduleGroup,
-    Syllabus,
-    Subject,
-    User,
-    Lecturer,
-    Faculty,
-    Credit,
     TemplateSyllabus,
+    User,
 )
-from handlers.renderers.complex.schedule_renderer import ScheduleSubRenderer
+from syllabuses.serializer import SyllabusDetailSerializer
 
 
 class TestTeachingActivityNegative(TestCase):
@@ -48,14 +50,12 @@ class TestTeachingActivityNegative(TestCase):
     def test_activity_type_read_only_post_disallowed(self):
         response = self.client.post(
             "/teaching-activity-types/",
-            {"code": "hybrid", "name": "Học kết hợp", "position": 4},
+            {"name": "Học kết hợp"},
         )
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
     def test_activity_type_read_only_delete_disallowed(self):
-        act_type, _ = TeachingActivityType.objects.get_or_create(
-            code="exam_neg", defaults={"name": "Thi cử", "position": 5, "is_active": True}
-        )
+        act_type, _ = TeachingActivityType.objects.get_or_create(name="Thi cử")
         response = self.client.delete(f"/teaching-activity-types/{act_type.id}/")
         self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
@@ -67,15 +67,115 @@ class TestTeachingActivityNegative(TestCase):
             content="Nội dung",
         )
         with self.assertRaises(IntegrityError):
-            TeachingSessionActivity.objects.create(
-                teaching_session=session,
-                activity_type=None,
-                activity="Học bài",
-                hours=2.0,
-            )
+            with transaction.atomic():
+                TeachingSessionActivity.objects.create(
+                    teaching_session=session,
+                    activity_type=None,
+                    content="Học bài",
+                    hours=2.0,
+                )
+
+    def test_session_activity_duplicate_type_in_same_session_raises_error(self):
+        act_type, _ = TeachingActivityType.objects.get_or_create(name="Trực tiếp")
+        session = TeachingSession.objects.create(
+            syllabus=self.syllabus,
+            schedule_group=self.schedule_group,
+            session_no=1,
+            content="Nội dung",
+        )
+        TeachingSessionActivity.objects.create(
+            teaching_session=session,
+            activity_type=act_type,
+            content="Lần 1",
+            hours=1.5,
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TeachingSessionActivity.objects.create(
+                    teaching_session=session,
+                    activity_type=act_type,
+                    content="Lần 2 trùng loại",
+                    hours=2.0,
+                )
+
+    def test_serializer_rejects_nonexistent_activity_type_id(self):
+        serializer = SyllabusDetailSerializer(instance=self.syllabus)
+        payload = [
+            {
+                "schedule_group": {"id": self.schedule_group.id},
+                "teaching_sessions": [
+                    {
+                        "session_no": 1,
+                        "content": "Buổi kiểm tra ID sai",
+                        "session_activities": [
+                            {
+                                "activity_type_id": 999999,
+                                "content": "Hoạt động lỗi",
+                                "hours": 2.0,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+        with self.assertRaises(ValidationError) as ctx:
+            serializer._update_teaching_schedule(self.syllabus, payload)
+        self.assertIn("không tồn tại", str(ctx.exception))
 
     def test_schedule_sub_renderer_empty_activities_does_not_crash(self):
         item_data = {"session_no": 1, "content": "Rỗng", "session_activities": []}
         act, hrs = ScheduleSubRenderer._extract_activity_data(item_data, "offline")
         self.assertEqual(act, "")
         self.assertEqual(hrs, 0.0)
+
+    def test_duplicate_session_within_same_schedule_group_raises_error_with_group_name(self):
+        evening_group = ScheduleGroup.objects.create(name="Lớp buổi tối")
+        serializer = SyllabusDetailSerializer(instance=self.syllabus)
+        payload = [
+            {
+                "schedule_group": {"id": self.schedule_group.id, "name": "Lý thuyết"},
+                "teaching_sessions": [
+                    {"session_no": 1, "content": "Buổi 1 hợp lệ"},
+                ],
+            },
+            {
+                "schedule_group": {"id": evening_group.id, "name": "Lớp buổi tối"},
+                "teaching_sessions": [
+                    {"session_no": 1, "content": "Tối B1"},
+                    {"session_no": 1, "content": "Tối B1 bị trùng"},
+                ],
+            },
+        ]
+        with self.assertRaises(ValidationError) as ctx:
+            serializer._update_teaching_schedule(self.syllabus, payload)
+        err_str = str(ctx.exception)
+        self.assertIn("Lớp buổi tối", err_str)
+        self.assertIn("Buổi 1", err_str)
+
+    def test_batch_save_empty_activity_types_returns_400(self):
+        from syllabuses.models import TemplateBlock
+
+        admin_user = User.objects.create_superuser(
+            username="admin_act_neg", password="password", email="admin_neg@ou.edu.vn"
+        )
+        self.client.force_authenticate(user=admin_user)
+        block = TemplateBlock.objects.create(
+            template=self.template,
+            code="teaching_schedule",
+            name="Kế hoạch giảng dạy",
+            block_type="reference",
+            config={"code": "teaching_schedule", "table_code": "teaching_schedule"},
+        )
+        res = self.client.post(
+            f"/blocks/{block.id}/batch-save/",
+            {
+                "config": {
+                    "code": "teaching_schedule",
+                    "table_code": "teaching_schedule",
+                    "activity_types": [],
+                }
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("tối thiểu 1 hoạt động", str(res.data))

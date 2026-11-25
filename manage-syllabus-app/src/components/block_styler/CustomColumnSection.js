@@ -11,13 +11,17 @@ const CustomColumnItem = ({
   col,
   index,
   tableCode,
+  baseColCount,
   isNested,
   onEdit,
   onDelete,
 }) => {
   const uniqueKey = col.column_key || col.id || index;
-  const baseColCount = (TABLE_DEFAULT_COLUMNS[tableCode] || []).length;
-  const colNumber = baseColCount + index + 1;
+  const resolvedBaseCount =
+    typeof baseColCount === "number" && baseColCount > 0
+      ? baseColCount
+      : (TABLE_DEFAULT_COLUMNS[tableCode] || []).length;
+  const colNumber = resolvedBaseCount + index + 1;
   const colTitle =
     tableCode === "teaching_schedule"
       ? `Cột (${colNumber}): ${col.column_label}`
@@ -86,6 +90,7 @@ const CustomColumnItem = ({
 
 export const CustomColumnSection = ({
   tableCode,
+  baseColCount,
   supportsCustomColumn,
   isNested,
   draftCustomColumns = [],
@@ -153,6 +158,7 @@ export const CustomColumnSection = ({
               col={col}
               index={index}
               tableCode={tableCode}
+              baseColCount={baseColCount}
               isNested={isNested}
               onEdit={onEditColumn}
               onDelete={onDeleteColumn}

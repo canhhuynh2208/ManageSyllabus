@@ -35,7 +35,7 @@ from handlers.shell_renderer import ShellDocxRenderer, _to_roman, W_NS
 from handlers.preview_builder import PreviewBuilder
 
 
-class TestSubRenderers(TestCase):
+class TestSubRenderersNegative(TestCase):
     """Kiểm thử chi tiết các Sub-Renderer theo yêu cầu kiến trúc mới."""
     def test_requirement_renderer_empty_and_three_subjects(self):
         from docx import Document

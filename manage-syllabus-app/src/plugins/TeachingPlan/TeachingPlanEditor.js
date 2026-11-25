@@ -1,7 +1,7 @@
 import React, {useEffect, useMemo, useState, useRef, memo} from "react";
 import {Input, InputNumber, Select, Button, Row, Col, Collapse} from "antd";
 import {PlusOutlined, DeleteOutlined} from "@ant-design/icons";
-import {authApis, endpoints} from "../../config/Apis";
+import TeachingActivityService from "../../services/teachingActivityService";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
 import {WarningAlert} from "../../components/common";
 
@@ -11,107 +11,232 @@ const EMPTY_ARRAY = [];
 const EMPTY_OBJECT = {};
 
 const DEFAULT_ACTIVITY_TYPES = [
-  { id: 1, code: "offline", name: "HĐ trên lớp (Offline)", color: "text-blue-600" },
-  { id: 2, code: "online", name: "HĐ trực tuyến (Online)", color: "text-green-600" },
-  { id: 3, code: "self_study", name: "Tự học (Self-study)", color: "text-purple-600" },
+  {id: 1, name: "Hoạt động trên lớp (Offline)"},
+  {id: 2, name: "Hoạt động trực tuyến (Online)"},
+  {id: 3, name: "Tự học (Self-study)"},
 ];
+
+const COLOR_PALETTE = [
+  "text-blue-600",
+  "text-green-600",
+  "text-purple-600",
+  "text-amber-600",
+];
+
+const resolveActivityMeta = (typeName, idx = 0) => {
+  const normalized = (typeName || "").trim().toLowerCase();
+  if (normalized.includes("tự học") || normalized.includes("self")) {
+    return {
+      color: "text-purple-600",
+      labelKey: "col_self_act",
+      shortLabel: "Tự học",
+      isSelfStudy: true,
+    };
+  }
+  if (normalized.includes("trực tuyến") || normalized.includes("online")) {
+    return {
+      color: "text-green-600",
+      labelKey: "col_online_act",
+      shortLabel: "Online",
+      isSelfStudy: false,
+    };
+  }
+  if (
+    normalized.includes("trực tiếp") ||
+    normalized.includes("trên lớp") ||
+    normalized.includes("offline") ||
+    normalized.includes("ftf")
+  ) {
+    return {
+      color: "text-blue-600",
+      labelKey: "col_ftf_act",
+      shortLabel: "Offline",
+      isSelfStudy: false,
+    };
+  }
+  return {
+    color: COLOR_PALETTE[idx % COLOR_PALETTE.length],
+    labelKey: null,
+    shortLabel: (typeName || "Hoạt động").split(" ")[0],
+    isSelfStudy: false,
+  };
+};
+
+const findActivityRecord = (activities, typeId) => {
+  if (!Array.isArray(activities)) return null;
+  return (
+    activities.find(
+      (act) =>
+        Number(act?.activity_type_id ?? act?.activity_type?.id) ===
+        Number(typeId),
+    ) || null
+  );
+};
+
+const upsertActivityList = (activities, activityType, field, val) => {
+  const currentActs = Array.isArray(activities) ? [...activities] : [];
+  const existingIdx = currentActs.findIndex(
+    (act) =>
+      Number(act?.activity_type_id ?? act?.activity_type?.id) ===
+      Number(activityType.id),
+  );
+
+  if (existingIdx < 0) {
+    return [
+      ...currentActs,
+      {
+        activity_type_id: activityType.id,
+        activity_type: {id: activityType.id, name: activityType.name},
+        content: field === "content" ? val : "",
+        hours: field === "hours" ? val : 0,
+      },
+    ];
+  }
+
+  return currentActs.map((act, idx) =>
+    idx === existingIdx
+      ? {...act, activity_type_id: activityType.id, [field]: val}
+      : act,
+  );
+};
+
+const resolveScheduleGroupKey = (groupName = "") => {
+  const norm = String(groupName || "").trim().toLowerCase();
+  if (norm.includes("thực hành") || norm.includes("practice")) return "practice";
+  if (norm.includes("chiều") || norm.includes("tối") || norm.includes("evening")) {
+    return "evening";
+  }
+  return "morning";
+};
+
+const computeScheduleHours = (referenceData, activityTypes) => {
+  const hoursMap = {};
+  let teachingHours = 0;
+  const activeIds = new Set((activityTypes || []).map((t) => Number(t.id)));
+  const typeMap = new Map(
+    (activityTypes || []).map((t) => [Number(t.id), t.name]),
+  );
+
+  (referenceData || []).forEach((group) => {
+    (group?.teaching_sessions || []).forEach((session) => {
+      if (!Array.isArray(session?.session_activities)) return;
+      session.session_activities.forEach((act) => {
+        const typeId = Number(act?.activity_type_id ?? act?.activity_type?.id);
+        if (!typeId) return;
+        if (activeIds.size > 0 && !activeIds.has(typeId)) return;
+        const hours = Number(act?.hours || 0);
+        hoursMap[typeId] = (hoursMap[typeId] || 0) + hours;
+        const typeName = typeMap.get(typeId) || act?.activity_type?.name || "";
+        if (!resolveActivityMeta(typeName).isSelfStudy) {
+          teachingHours += hours;
+        }
+      });
+    });
+  });
+
+  return {hoursByType: hoursMap, totalTeachingHours: teachingHours};
+};
+
+const ActivityInputsRow = ({
+  session,
+  activityTypes,
+  scheduleLabels,
+  readOnly,
+  onActivityChange,
+}) => {
+  const colSpan = Math.max(8, Math.floor(24 / activityTypes.length));
+
+  return (
+    <Row gutter={16} className="mt-4">
+      {activityTypes.map((item, idx) => {
+        const meta = resolveActivityMeta(item.name, idx);
+        const found = findActivityRecord(session.session_activities, item.id);
+        const currentContent = found?.content ?? "";
+        const currentHours = Number(found?.hours ?? 0);
+        const customTitle =
+          (meta.labelKey && scheduleLabels[meta.labelKey]) || item.name;
+
+        return (
+          <Col span={colSpan} key={item.id}>
+            <div className="bg-white border border-gray-200 p-3 rounded-lg shadow-sm">
+              <div
+                className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${meta.color}`}
+              >
+                {customTitle}
+              </div>
+              <TextArea
+                autoSize={{minRows: 2, maxRows: 4}}
+                placeholder="Mô tả hoạt động..."
+                className="rounded-md text-sm bg-gray-50/50 mb-3"
+                value={currentContent}
+                disabled={readOnly}
+                onChange={(e) =>
+                  onActivityChange(item, "content", e.target.value)
+                }
+              />
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold text-gray-500 uppercase whitespace-nowrap">
+                  Số giờ:
+                </span>
+                <InputNumber
+                  min={0}
+                  step={0.5}
+                  className="w-full rounded-md"
+                  placeholder="0"
+                  value={currentHours}
+                  disabled={readOnly}
+                  onChange={(val) =>
+                    onActivityChange(item, "hours", Number(val || 0))
+                  }
+                />
+              </div>
+            </div>
+          </Col>
+        );
+      })}
+    </Row>
+  );
+};
 
 const SessionContent = ({
   session,
+  groupKey = "morning",
   cloOptions,
   assessmentOptions,
   materialOptions,
   activityTypes = DEFAULT_ACTIVITY_TYPES,
+  readOnly = false,
   onChange,
 }) => {
-  const labelOverrides = useSyllabusStore((state) => state.labelOverrides) || EMPTY_OBJECT;
+  const labelOverrides =
+    useSyllabusStore((state) => state.labelOverrides) || EMPTY_OBJECT;
   const scheduleLabels = labelOverrides.teaching_schedule || EMPTY_OBJECT;
-  const customColumns = useSyllabusStore((state) => state.customColumns) || EMPTY_ARRAY;
-  const customValues = useSyllabusStore((state) => state.customValues) || EMPTY_OBJECT;
-  const updateCustomValue = useSyllabusStore((state) => state.updateCustomValue);
+  const customColumns =
+    useSyllabusStore((state) => state.customColumns) || EMPTY_ARRAY;
+  const customValues =
+    useSyllabusStore((state) => state.customValues) || EMPTY_OBJECT;
+  const updateCustomValue = useSyllabusStore(
+    (state) => state.updateCustomValue,
+  );
 
   const scheduleCustomCols = customColumns.filter(
     (c) => c.table_code === "teaching_schedule" && c.is_active !== false,
   );
+  const effectiveActivityTypes =
+    activityTypes.length > 0 ? activityTypes : DEFAULT_ACTIVITY_TYPES;
 
-  const effectiveActivityTypes = activityTypes.length > 0 ? activityTypes : DEFAULT_ACTIVITY_TYPES;
-
-  const getActivityVal = (typeCode, typeId, field) => {
-    if (Array.isArray(session.session_activities)) {
-      const found = session.session_activities.find(
-        (a) => a.activity_type_id === typeId || a.type_code === typeCode || a.activity_type?.code === typeCode
-      );
-      if (found && found[field] !== undefined) {
-        return found[field];
-      }
-    }
-    if (typeCode === "offline") {
-      return field === "activity" ? (session.offline_activity ?? "") : (session.offline_hours ?? 0);
-    }
-    if (typeCode === "online") {
-      return field === "activity" ? (session.online_activity ?? "") : (session.online_hours ?? 0);
-    }
-    if (typeCode === "self_study") {
-      return field === "activity" ? (session.self_study_activity ?? "") : (session.self_study_hours ?? 0);
-    }
-    return field === "activity" ? "" : 0;
-  };
-
-  const handleActivityChange = (typeCode, typeId, field, val) => {
-    const currentActs = Array.isArray(session.session_activities)
-      ? [...session.session_activities]
-      : [];
-
-    const existingIdx = currentActs.findIndex(
-      (a) => a.activity_type_id === typeId || a.type_code === typeCode || a.activity_type?.code === typeCode
+  const handleActivityChange = (activityType, field, val) => {
+    const nextActs = upsertActivityList(
+      session.session_activities,
+      activityType,
+      field,
+      val,
     );
-
-    let nextActs;
-    if (existingIdx >= 0) {
-      nextActs = currentActs.map((act, idx) => {
-        if (idx !== existingIdx) return act;
-        return {
-          ...act,
-          activity_type_id: typeId,
-          type_code: typeCode,
-          [field]: val,
-        };
-      });
-    } else {
-      nextActs = [
-        ...currentActs,
-        {
-          activity_type_id: typeId,
-          type_code: typeCode,
-          activity: field === "activity" ? val : "",
-          hours: field === "hours" ? val : 0,
-        },
-      ];
-    }
-
-    const updated = {
-      ...session,
-      session_activities: nextActs,
-    };
-    if (typeCode === "offline") {
-      if (field === "activity") updated.offline_activity = val;
-      if (field === "hours") updated.offline_hours = val;
-    } else if (typeCode === "online") {
-      if (field === "activity") updated.online_activity = val;
-      if (field === "hours") updated.online_hours = val;
-    } else if (typeCode === "self_study") {
-      if (field === "activity") updated.self_study_activity = val;
-      if (field === "hours") updated.self_study_hours = val;
-    }
-
-    onChange(updated);
+    onChange({...session, session_activities: nextActs});
   };
 
   const handleFieldChange = (field, val) => {
-    onChange({
-      ...session,
-      [field]: val,
-    });
+    onChange({...session, [field]: val});
   };
 
   const handleRelationChange = (field, selectedIds) => {
@@ -155,6 +280,7 @@ const SessionContent = ({
             className="w-full rounded-md"
             placeholder="VD: 1"
             value={session.session_no}
+            disabled={readOnly}
             onChange={(val) =>
               handleFieldChange("session_no", Number(val || 1))
             }
@@ -169,55 +295,19 @@ const SessionContent = ({
             placeholder="Nhập nội dung bài giảng..."
             className="rounded-md text-sm"
             value={session.content ?? ""}
+            disabled={readOnly}
             onChange={(e) => handleFieldChange("content", e.target.value)}
           />
         </Col>
       </Row>
 
-      <Row gutter={16} className="mt-4">
-        {effectiveActivityTypes.map((item) => {
-          const colSpan = Math.max(8, Math.floor(24 / effectiveActivityTypes.length));
-          const currentActivity = getActivityVal(item.code, item.id, "activity");
-          const currentHours = getActivityVal(item.code, item.id, "hours");
-          const customTitle = scheduleLabels[`col_${item.code}`] || item.name;
-
-          return (
-            <Col span={colSpan} key={item.code || item.id}>
-              <div className="bg-white border border-gray-200 p-3 rounded-lg shadow-sm">
-                <div
-                  className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${item.color || "text-blue-600"}`}
-                >
-                  {customTitle}
-                </div>
-                <TextArea
-                  autoSize={{minRows: 2, maxRows: 4}}
-                  placeholder="Mô tả hoạt động..."
-                  className="rounded-md text-sm bg-gray-50/50 mb-3"
-                  value={currentActivity}
-                  onChange={(e) =>
-                    handleActivityChange(item.code, item.id, "activity", e.target.value)
-                  }
-                />
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-gray-500 uppercase whitespace-nowrap">
-                    Số giờ:
-                  </span>
-                  <InputNumber
-                    min={0}
-                    step={0.5}
-                    className="w-full rounded-md"
-                    placeholder="0"
-                    value={currentHours}
-                    onChange={(val) =>
-                      handleActivityChange(item.code, item.id, "hours", Number(val || 0))
-                    }
-                  />
-                </div>
-              </div>
-            </Col>
-          );
-        })}
-      </Row>
+      <ActivityInputsRow
+        session={session}
+        activityTypes={effectiveActivityTypes}
+        scheduleLabels={scheduleLabels}
+        readOnly={readOnly}
+        onActivityChange={handleActivityChange}
+      />
 
       <div className="border-t border-gray-100 mt-5 pt-4">
         <Row gutter={16}>
@@ -232,6 +322,7 @@ const SessionContent = ({
               placeholder="Chọn CLO..."
               className="w-full rounded-md"
               value={selectedCloIds}
+              disabled={readOnly}
               onChange={(ids) =>
                 handleRelationChange("course_learning_outcomes", ids)
               }
@@ -239,7 +330,7 @@ const SessionContent = ({
           </Col>
           <Col span={8}>
             <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-              Đánh giá (Assessments)
+              {scheduleLabels.col_assessment || "Đánh giá (Assessments)"}
             </div>
             <Select
               mode="multiple"
@@ -248,6 +339,7 @@ const SessionContent = ({
               placeholder="Chọn phương pháp..."
               className="w-full rounded-md"
               value={selectedAssessmentIds}
+              disabled={readOnly}
               onChange={(ids) => handleRelationChange("assessments", ids)}
             />
           </Col>
@@ -262,6 +354,7 @@ const SessionContent = ({
               placeholder="Chọn tài liệu..."
               className="w-full rounded-md"
               value={selectedMaterialIds}
+              disabled={readOnly}
               onChange={(ids) =>
                 handleRelationChange("learning_materials", ids)
               }
@@ -274,10 +367,23 @@ const SessionContent = ({
         <div className="border-t border-gray-100 mt-4 pt-3">
           <Row gutter={16}>
             {scheduleCustomCols.map((col) => {
-              const valKey = `${col.id}_${session.session_no || session.id || 0}`;
-              const val = customValues[valKey] ?? customValues[col.id] ?? col.default_value ?? "";
+              const sessionKey = session.session_no || session.id || 0;
+              const scopedKey = `${col.id}_${groupKey}_${sessionKey}`;
+              const legacyKey = `${col.id}_${sessionKey}`;
+              const val =
+                customValues[scopedKey] ??
+                customValues[legacyKey] ??
+                customValues[col.id] ??
+                col.default_value ??
+                "";
               return (
-                <Col span={Math.max(6, Math.floor(24 / scheduleCustomCols.length))} key={col.id || col.column_key}>
+                <Col
+                  span={Math.max(
+                    6,
+                    Math.floor(24 / scheduleCustomCols.length),
+                  )}
+                  key={col.id || col.column_key}
+                >
                   <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
                     {col.column_label}
                   </div>
@@ -285,7 +391,8 @@ const SessionContent = ({
                     placeholder={`Nhập ${col.column_label}...`}
                     className="w-full rounded-md text-sm font-normal text-gray-700"
                     value={val}
-                    onChange={(e) => updateCustomValue(valKey, e.target.value)}
+                    disabled={readOnly}
+                    onChange={(e) => updateCustomValue(scopedKey, e.target.value)}
                   />
                 </Col>
               );
@@ -304,12 +411,14 @@ const ScheduleGroupCard = ({
   assessmentOptions,
   materialOptions,
   activityTypes,
+  readOnly = false,
   onAddSession,
   onUpdateSession,
   onRemoveSession,
 }) => {
   const groupName =
     group?.schedule_group?.name || `Nhóm lịch trình ${groupIdx + 1}`;
+  const groupKey = resolveScheduleGroupKey(groupName);
   const sessions = group?.teaching_sessions || [];
 
   return (
@@ -345,22 +454,26 @@ const ScheduleGroupCard = ({
                   }
                   key={panelKey}
                   extra={
-                    <DeleteOutlined
-                      className="text-red-400 hover:text-red-600"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRemoveSession(sIdx);
-                      }}
-                    />
+                    !readOnly ? (
+                      <DeleteOutlined
+                        className="text-red-400 hover:text-red-600"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRemoveSession(sIdx);
+                        }}
+                      />
+                    ) : null
                   }
                   className="mb-3 bg-gray-50/40 border border-gray-200 rounded-lg shadow-sm"
                 >
                   <SessionContent
                     session={session}
+                    groupKey={groupKey}
                     cloOptions={cloOptions}
                     assessmentOptions={assessmentOptions}
                     materialOptions={materialOptions}
                     activityTypes={activityTypes}
+                    readOnly={readOnly}
                     onChange={(updated) => onUpdateSession(sIdx, updated)}
                   />
                 </Panel>
@@ -368,25 +481,49 @@ const ScheduleGroupCard = ({
             })}
           </Collapse>
 
-          <Button
-            type="dashed"
-            onClick={onAddSession}
-            block
-            icon={<PlusOutlined />}
-            className="h-10 mt-2 border-gray-300 text-gray-500 font-medium rounded-lg hover:border-blue-500 hover:text-blue-500 bg-white"
-          >
-            Thêm buổi học ({groupName})
-          </Button>
+          {!readOnly && (
+            <Button
+              type="dashed"
+              onClick={onAddSession}
+              block
+              icon={<PlusOutlined />}
+              className="h-10 mt-2 border-gray-300 text-gray-500 font-medium rounded-lg hover:border-blue-500 hover:text-blue-500 bg-white"
+            >
+              Thêm buổi học ({groupName})
+            </Button>
+          )}
         </div>
       </div>
     </div>
   );
 };
 
-const TeachingPlanEditor = ({item, basePath}) => {
+const getNextSessionNoInGroup = (groupSessions) => {
+  let maxNo = 0;
+  (groupSessions || []).forEach((s) => {
+    const no = Number(s?.session_no || 0);
+    if (no > maxNo) maxNo = no;
+  });
+  return maxNo + 1;
+};
+
+const TeachingPlanEditor = ({item, readOnly = false}) => {
   const [scheduleGroupOptions, setScheduleGroupOptions] = useState([]);
-  const [activityTypes, setActivityTypes] = useState(DEFAULT_ACTIVITY_TYPES);
+  const [fallbackActivityTypes, setFallbackActivityTypes] = useState(
+    DEFAULT_ACTIVITY_TYPES,
+  );
   const hasInitializedRef = useRef(false);
+
+  const storeActivityTypes = useSyllabusStore(
+    (state) => state.teachingActivityTypes,
+  );
+  const activityTypes = useMemo(
+    () =>
+      Array.isArray(storeActivityTypes) && storeActivityTypes.length > 0
+        ? storeActivityTypes
+        : fallbackActivityTypes,
+    [storeActivityTypes, fallbackActivityTypes],
+  );
 
   const referenceData = useSyllabusStore(
     (state) =>
@@ -435,32 +572,32 @@ const TeachingPlanEditor = ({item, basePath}) => {
     return list;
   }, [rawCloData]);
 
-  const assessmentOptions = useMemo(() => {
-    return (rawAssessmentData || []).map((g) => ({
-      label: g.type_assessment?.name || `Đánh giá #${g.id}`,
-      value: g.id,
-    }));
-  }, [rawAssessmentData]);
+  const assessmentOptions = useMemo(
+    () =>
+      (rawAssessmentData || []).map((g) => ({
+        label: g.type_assessment?.name || `Đánh giá #${g.id}`,
+        value: g.id,
+      })),
+    [rawAssessmentData],
+  );
 
-  const materialOptions = useMemo(() => {
-    return (rawMaterialData || []).map((m) => ({
-      label: m.name || `Tài liệu #${m.id}`,
-      value: m.id,
-    }));
-  }, [rawMaterialData]);
+  const materialOptions = useMemo(
+    () =>
+      (rawMaterialData || []).map((m) => ({
+        label: m.name || `Tài liệu #${m.id}`,
+        value: m.id,
+      })),
+    [rawMaterialData],
+  );
 
   useEffect(() => {
-    authApis()
-      .get(endpoints["schedule-groups"])
-      .then((res) => setScheduleGroupOptions(res.data || []))
+    TeachingActivityService.getScheduleGroups()
+      .then((list) => setScheduleGroupOptions(list))
       .catch(console.error);
 
-    authApis()
-      .get(endpoints["teaching-activity-types"])
-      .then((res) => {
-        if (Array.isArray(res.data) && res.data.length > 0) {
-          setActivityTypes(res.data);
-        }
+    TeachingActivityService.getActivityTypes()
+      .then((list) => {
+        if (list.length > 0) setFallbackActivityTypes(list);
       })
       .catch(console.error);
   }, []);
@@ -517,28 +654,22 @@ const TeachingPlanEditor = ({item, basePath}) => {
   }, [scheduleGroupOptions, item.code, updateLocalBlock]);
 
   const handleAddSession = (groupIdx) => {
+    if (readOnly) return;
     const nextData = [...referenceData];
     const group = {...nextData[groupIdx]};
     const currentSessions = group.teaching_sessions || [];
 
     const dynamicActs = activityTypes.map((t) => ({
       activity_type_id: t.id,
-      type_code: t.code,
-      type_name: t.name,
-      activity: "",
+      activity_type: {id: t.id, name: t.name},
+      content: "",
       hours: 0,
     }));
 
     const newSession = {
-      session_no: currentSessions.length + 1,
+      session_no: getNextSessionNoInGroup(currentSessions),
       content: "",
       session_activities: dynamicActs,
-      offline_activity: "",
-      offline_hours: 0,
-      online_activity: "",
-      online_hours: 0,
-      self_study_activity: "",
-      self_study_hours: 0,
       course_learning_outcomes: [],
       assessments: [],
       learning_materials: [],
@@ -550,6 +681,7 @@ const TeachingPlanEditor = ({item, basePath}) => {
   };
 
   const handleUpdateSession = (groupIdx, sIdx, updatedSession) => {
+    if (readOnly) return;
     const nextData = [...referenceData];
     const group = {...nextData[groupIdx]};
     const nextSessions = [...(group.teaching_sessions || [])];
@@ -560,6 +692,7 @@ const TeachingPlanEditor = ({item, basePath}) => {
   };
 
   const handleRemoveSession = (groupIdx, sIdx) => {
+    if (readOnly) return;
     const nextData = [...referenceData];
     const group = {...nextData[groupIdx]};
     group.teaching_sessions = (group.teaching_sessions || []).filter(
@@ -573,49 +706,33 @@ const TeachingPlanEditor = ({item, basePath}) => {
   const creditInfo = currentSyllabus?.subject?.credit;
   const theoryCredits = Number(creditInfo?.number_theory || 0);
   const practiceCredits = Number(creditInfo?.number_practice || 0);
-  const expectedTotalHours = (theoryCredits * 15) + (practiceCredits * 30);
+  const expectedTotalHours = theoryCredits * 15 + practiceCredits * 30;
 
-  const { hoursByType, totalTeachingHours } = useMemo(() => {
-    const hoursMap = {};
-    let teachingHours = 0;
+  const {hoursByType, totalTeachingHours} = useMemo(
+    () => computeScheduleHours(referenceData, activityTypes),
+    [referenceData, activityTypes],
+  );
 
-    (referenceData || []).forEach((g) => {
-      (g?.teaching_sessions || []).forEach((s) => {
-        if (Array.isArray(s.session_activities) && s.session_activities.length > 0) {
-          s.session_activities.forEach((act) => {
-            const code = act.type_code || act.activity_type?.code;
-            if (!code) return;
-            const h = Number(act.hours || 0);
-            hoursMap[code] = (hoursMap[code] || 0) + h;
-            if (code !== "self_study") {
-              teachingHours += h;
-            }
-          });
-          return;
-        }
-
-        const off = Number(s.offline_hours || 0);
-        const on = Number(s.online_hours || 0);
-        const selfH = Number(s.self_study_hours || 0);
-        hoursMap.offline = (hoursMap.offline || 0) + off;
-        hoursMap.online = (hoursMap.online || 0) + on;
-        hoursMap.self_study = (hoursMap.self_study || 0) + selfH;
-        teachingHours += (off + on);
-      });
-    });
-
-    return { hoursByType: hoursMap, totalTeachingHours: teachingHours };
-  }, [referenceData]);
-
-  const hourDeviationPercent = expectedTotalHours > 0
-    ? Math.round(Math.abs(totalTeachingHours - expectedTotalHours) / expectedTotalHours * 100)
-    : 0;
+  const hourDeviationPercent =
+    expectedTotalHours > 0
+      ? Math.round(
+          (Math.abs(totalTeachingHours - expectedTotalHours) /
+            expectedTotalHours) *
+            100,
+        )
+      : 0;
   const isDeviationHigh = expectedTotalHours > 0 && hourDeviationPercent > 20;
 
   return (
     <div className="w-full flex flex-col gap-6">
       {expectedTotalHours > 0 && (
-        <div className={`p-4 rounded-xl border shadow-sm ${isDeviationHigh ? "bg-amber-50/70 border-amber-200" : "bg-blue-50/50 border-blue-100"}`}>
+        <div
+          className={`p-4 rounded-xl border shadow-sm ${
+            isDeviationHigh
+              ? "bg-amber-50/70 border-amber-200"
+              : "bg-blue-50/50 border-blue-100"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-gray-700 flex items-center gap-2">
@@ -631,15 +748,19 @@ const TeachingPlanEditor = ({item, basePath}) => {
                 )}
               </div>
               <div className="text-xs text-gray-500 mt-1">
-                Số tín chỉ: {theoryCredits} LT + {practiceCredits} TH | Định mức quy định: <strong>{expectedTotalHours} giờ</strong>
+                Số tín chỉ: {theoryCredits} LT + {practiceCredits} TH | Định mức
+                quy định: <strong>{expectedTotalHours} giờ</strong>
               </div>
             </div>
             <div className="flex items-center gap-4 text-xs font-semibold flex-wrap">
-              {activityTypes.map((t) => (
-                <span key={t.code || t.id} className={t.color || "text-gray-700"}>
-                  {t.name.split(" ")[0]}: {hoursByType[t.code] || 0}h
-                </span>
-              ))}
+              {activityTypes.map((t, idx) => {
+                const meta = resolveActivityMeta(t.name, idx);
+                return (
+                  <span key={t.id} className={meta.color}>
+                    {meta.shortLabel}: {hoursByType[Number(t.id)] || 0}h
+                  </span>
+                );
+              })}
               <span className="text-purple-700 bg-white px-2.5 py-1 rounded-md border border-gray-200 shadow-xs">
                 Tổng: {totalTeachingHours}h / {expectedTotalHours}h
               </span>
@@ -667,6 +788,7 @@ const TeachingPlanEditor = ({item, basePath}) => {
           assessmentOptions={assessmentOptions}
           materialOptions={materialOptions}
           activityTypes={activityTypes}
+          readOnly={readOnly}
           onAddSession={() => handleAddSession(groupIdx)}
           onUpdateSession={(sIdx, updated) =>
             handleUpdateSession(groupIdx, sIdx, updated)

@@ -9,6 +9,8 @@
     <class>com.htc.pojo.SyllabusesTeachingsessionassessment</class>
     <class>com.htc.pojo.SyllabusesSubject</class>
     <class>com.htc.pojo.SyllabusesTeachingsession</class>
+    <class>com.htc.pojo.SyllabusesTeachingactivitytype</class>
+    <class>com.htc.pojo.SyllabusesTeachingsessionactivity</class>
     <class>com.htc.pojo.SyllabusesCredit</class>
     <class>com.htc.pojo.SyllabusesTeachingsessioncourselearningoutcome</class>
     <class>com.htc.pojo.SyllabusesMajor</class>

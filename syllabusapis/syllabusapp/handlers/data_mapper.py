@@ -262,25 +262,31 @@ def _extract_schedule_sub(ref_data, context: dict) -> None:
         flat_items.append(item)
 
     sched_list = []
+    from handlers.activity_utils import extract_session_activity
+
     for item in flat_items:
         session_no = item.get("session_no", 1)
+        self_act, self_hrs = extract_session_activity(item, "self_study")
+        off_act, off_hrs = extract_session_activity(item, "offline")
+        on_act, on_hrs = extract_session_activity(item, "online")
         sched_list.append({
             "session": f"Buổi {session_no}",
             "session_no": session_no,
             "week": f"Tuần {session_no}",
             "content": (item.get("content") or "").strip(),
             "clos": _format_schedule_clos(item.get("course_learning_outcomes")),
-            "self_study_activity": (item.get("self_study_activity") or "").strip(),
-            "self_study_hours": item.get("self_study_hours", 0),
-            "offline_activity": (item.get("offline_activity") or "").strip(),
-            "offline_hours": item.get("offline_hours", 0),
-            "online_activity": (item.get("online_activity") or "").strip(),
-            "online_hours": item.get("online_hours", 0),
-            "direct_hours": item.get("offline_hours", 0),
-            "self_hours": item.get("self_study_hours", 0),
+            "self_study_activity": self_act,
+            "self_study_hours": self_hrs,
+            "offline_activity": off_act,
+            "offline_hours": off_hrs,
+            "online_activity": on_act,
+            "online_hours": on_hrs,
+            "direct_hours": off_hrs,
+            "self_hours": self_hrs,
             "assessments": _format_schedule_assessments(item.get("assessments")),
             "materials": _format_schedule_materials(item.get("learning_materials")),
             "schedule_group": item.get("schedule_group"),
+            "session_activities": item.get("session_activities", []),
         })
 
     context["KE_HOACH_GIANG_DAY"] = sched_list

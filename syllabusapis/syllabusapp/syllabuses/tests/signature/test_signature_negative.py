@@ -144,7 +144,7 @@ class DigitalSignatureTestCase(TestCase):
             "teaching_sessions": [{
                 "session_no": 1,
                 "content": "   ",
-                "offline_hours": 3
+                "session_activities": []
             }]
         }]
         with self.assertRaises(ValidationError) as ctx:

@@ -61,19 +61,87 @@ const ASSESSMENT_METHOD_COLUMNS = [
   { key: "col_weight", defaultLabel: "Tỷ lệ %/Weight %" },
 ];
 
-const TEACHING_SCHEDULE_COLUMNS = [
-  { key: "col_session", defaultLabel: "Tuần/buổi học/Week Section" },
-  { key: "col_content", defaultLabel: "Nội dung/Content" },
-  { key: "col_clo", defaultLabel: "CĐR môn học/CLOs" },
-  { key: "col_self_act", defaultLabel: "Hoạt động (Tự học)" },
-  { key: "col_self_hrs", defaultLabel: "Số giờ (Tự học)" },
-  { key: "col_ftf_act", defaultLabel: "Hoạt động (Trực tiếp)" },
-  { key: "col_ftf_hrs", defaultLabel: "Số giờ (Trực tiếp)" },
-  { key: "col_online_act", defaultLabel: "Hoạt động (Trực tuyến)" },
-  { key: "col_online_hrs", defaultLabel: "Số giờ (Trực tuyến)" },
-  { key: "col_assessment", defaultLabel: "Bài đánh giá/Student assessment" },
-  { key: "col_material", defaultLabel: "Tài liệu chính và tài liệu tham khảo/Textbooks and materials" },
+export const DEFAULT_SCHEDULE_ACTIVITIES = [
+  { id: 3, name: "Tự học (Self-study)" },
+  { id: 1, name: "Hoạt động trên lớp (Offline)" },
+  { id: 2, name: "Hoạt động trực tuyến (Online)" },
 ];
+
+export const classifyScheduleActivity = (name = "") => {
+  const norm = String(name || "").trim().toLowerCase();
+  if (norm.includes("tự học") || norm.includes("self")) return "self_study";
+  if (norm.includes("trực tuyến") || norm.includes("online")) return "online";
+  if (
+    norm.includes("trực tiếp") ||
+    norm.includes("trên lớp") ||
+    norm.includes("offline") ||
+    norm.includes("ftf")
+  ) {
+    return "offline";
+  }
+  return "";
+};
+
+const ACTIVITY_SHORT_LABELS = {
+  self_study: "Tự học",
+  offline: "Trực tiếp",
+  online: "Trực tuyến",
+};
+
+const ACTIVITY_STANDARD_KEYS = {
+  self_study: ["col_self_act", "col_self_hrs"],
+  offline: ["col_ftf_act", "col_ftf_hrs"],
+  online: ["col_online_act", "col_online_hrs"],
+};
+
+export const buildScheduleDefaultColumns = (activityTypes) => {
+  const items =
+    Array.isArray(activityTypes) && activityTypes.length > 0
+      ? activityTypes
+      : DEFAULT_SCHEDULE_ACTIVITIES;
+  const usedCats = new Set();
+  const cols = [
+    { key: "col_session", defaultLabel: "Tuần/buổi học/Week Section" },
+    { key: "col_content", defaultLabel: "Nội dung/Content" },
+    { key: "col_clo", defaultLabel: "CĐR môn học/CLOs" },
+  ];
+
+  items.forEach((act, idx) => {
+    const cat = classifyScheduleActivity(act?.name);
+    const useStd = Boolean(ACTIVITY_STANDARD_KEYS[cat] && !usedCats.has(cat));
+    if (useStd) usedCats.add(cat);
+    const suffix = act?.id ?? idx;
+    const [actKey, hrsKey] = useStd
+      ? ACTIVITY_STANDARD_KEYS[cat]
+      : [`col_act_${suffix}`, `col_hrs_${suffix}`];
+    const shortLabel = useStd ? ACTIVITY_SHORT_LABELS[cat] : act?.name || `HĐ ${idx + 1}`;
+    cols.push({ key: actKey, defaultLabel: `Hoạt động (${shortLabel})` });
+    cols.push({ key: hrsKey, defaultLabel: `Số giờ (${shortLabel})` });
+  });
+
+  cols.push({ key: "col_assessment", defaultLabel: "Bài đánh giá/Student assessment" });
+  cols.push({
+    key: "col_material",
+    defaultLabel: "Tài liệu chính và tài liệu tham khảo/Textbooks and materials",
+  });
+  return cols;
+};
+
+export const buildScheduleDefaultWidthFormula = (activityTypes) => {
+  const items =
+    Array.isArray(activityTypes) && activityTypes.length > 0
+      ? activityTypes
+      : DEFAULT_SCHEDULE_ACTIVITIES;
+  const parts = ["0.85", "2.6", "0.9"];
+  items.forEach((act) => {
+    const isOffline = classifyScheduleActivity(act?.name) === "offline";
+    parts.push(isOffline ? "2" : "1.8", "0.65");
+  });
+  parts.push("1.3", "1.3");
+  return parts.join(" ");
+};
+
+const TEACHING_SCHEDULE_COLUMNS = buildScheduleDefaultColumns(DEFAULT_SCHEDULE_ACTIVITIES);
 
 export const DEFAULT_COLUMN_LABELS = {
   lecturer_info: [

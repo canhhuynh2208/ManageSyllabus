@@ -392,7 +392,16 @@ class ReferenceSubSectionSerializer(BaseSubSectionSerializer):
             'learning_material': (SyllabusLearningMaterialSerializer, syllabus.syllabuslearningmaterial_set.all(),
                                   True),
             'assessment_method': (AssessmentSerializer, syllabus.assessments.all(), True),
-            'teaching_schedule': (TeachingSessionSerializer, syllabus.teaching_sessions.all(), True)
+            'teaching_schedule': (
+                TeachingSessionSerializer,
+                syllabus.teaching_sessions.select_related('schedule_group').prefetch_related(
+                    'activities__activity_type',
+                    'course_learning_outcomes',
+                    'assessments__type_assessment',
+                    'learning_materials',
+                ).all(),
+                True,
+            ),
         }
 
         strategy = strategy_map.get(code)
@@ -472,6 +481,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
     subject = SubjectSerializer(read_only=True)
     main_sections = SectionSerializer(many=True, required=False)
     label_overrides = serializers.SerializerMethodField()
+    teaching_activity_types = serializers.SerializerMethodField()
     signatures = SyllabusSignatureSerializer(many=True, read_only=True)
     is_approved = serializers.BooleanField(read_only=True)
     approved_by_name = serializers.SerializerMethodField()
@@ -487,7 +497,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
             'id', 'name', 'template', 'subject', 'status', 'is_approved', 'approved_by',
             'approved_by_name', 'approved_date', 'faculty_name', 'lecturer_name', 'lecturer_id',
             'signatures', 'main_sections', 'start_date_edition', 'end_date_edition',
-            'revision', 'label_overrides', 'training_programs'
+            'revision', 'label_overrides', 'teaching_activity_types', 'training_programs'
         ]
 
     def get_lecturer_name(self, obj):
@@ -508,6 +518,11 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
         if not isinstance(block_layout, dict):
             return {}
         return block_layout.get('label_overrides', {})
+
+    def get_teaching_activity_types(self, obj):
+        template = getattr(obj, 'template', None)
+        from handlers.activity_utils import resolve_template_schedule_activities
+        return resolve_template_schedule_activities(template=template)
 
     def update(self, instance, validated_data):
         client_revision = self.initial_data.get('revision')
@@ -867,98 +882,144 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
 
                 method.course_learning_outcomes.set(clo_ids)
 
-    def _update_teaching_schedule(self, instance, ref_data):
-        seen_sessions = set()
-        duplicate_sessions = set()
-        for group_data in ref_data:
-            for session_item in group_data.get('teaching_sessions', []):
-                s_no = session_item.get('session_no')
-                if s_no is not None and str(s_no).strip():
-                    try:
-                        s_no_int = int(s_no)
-                        if s_no_int in seen_sessions:
-                            duplicate_sessions.add(str(s_no_int))
-                        seen_sessions.add(s_no_int)
-                    except (ValueError, TypeError):
-                        pass
+    @staticmethod
+    def _find_duplicate_sessions_in_group(sessions):
+        seen = set()
+        duplicates = set()
+        for session_item in (sessions or []):
+            raw_no = session_item.get('session_no')
+            if raw_no is None or not str(raw_no).strip():
+                continue
+            try:
+                s_no_int = int(raw_no)
+            except (ValueError, TypeError):
+                continue
+            if s_no_int in seen:
+                duplicates.add(str(s_no_int))
+                continue
+            seen.add(s_no_int)
+        return sorted(duplicates, key=int)
 
-        if duplicate_sessions:
+    @classmethod
+    def _validate_schedule_groups(cls, ref_data):
+        for idx, group_data in enumerate(ref_data or []):
+            duplicates = cls._find_duplicate_sessions_in_group(
+                group_data.get('teaching_sessions', [])
+            )
+            if not duplicates:
+                continue
+            group_obj = group_data.get('schedule_group') or {}
+            group_name = group_obj.get('name') or f"Nhóm {idx + 1}"
+            dup_str = ", ".join(duplicates)
             raise serializers.ValidationError({
-                "err_msg": f"Kế hoạch giảng dạy có số buổi bị trùng lặp: Buổi {', '.join(sorted(duplicate_sessions, key=int))}."
+                "err_msg": (
+                    f"Kế hoạch giảng dạy ({group_name}) có số buổi bị trùng lặp: "
+                    f"Buổi {dup_str}."
+                )
             })
 
+    @staticmethod
+    def _validate_session_content_not_blank(session_id, content, session_no):
+        is_new_blank = not session_id and (not content or not str(content).strip())
+        is_existing_blank = bool(session_id and content is not None and not str(content).strip())
+        if is_new_blank or is_existing_blank:
+            raise serializers.ValidationError({
+                "err_msg": f"Nội dung giảng dạy của Buổi {session_no} không được để trống."
+            })
+
+    def _upsert_single_teaching_session(self, instance, schedule_group_id, session_item):
+        session_id = session_item.get('id')
+        content = session_item.get('content')
+        session_no = session_item.get('session_no', 1)
+        self._validate_session_content_not_blank(session_id, content, session_no)
+
+        clo_ids = [c['id'] if isinstance(c, dict) else c for c in session_item.get('course_learning_outcomes', [])]
+        assessment_ids = [a['id'] if isinstance(a, dict) else a for a in session_item.get('assessments', [])]
+        material_ids = [m['id'] if isinstance(m, dict) else m for m in session_item.get('learning_materials', [])]
+
+        session = TeachingSession.objects.filter(id=session_id, syllabus=instance).first() if session_id else None
+        if session:
+            session.schedule_group_id = schedule_group_id
+            session.session_no = max(1, int(session_item.get('session_no', session.session_no) or 1))
+            session.content = session_item.get('content', session.content)
+            session.save()
+        else:
+            session = TeachingSession.objects.create(
+                syllabus=instance,
+                schedule_group_id=schedule_group_id,
+                session_no=max(1, int(session_item.get('session_no', 1) or 1)),
+                content=session_item.get('content', ''),
+            )
+
+        self._save_session_activities(session, session_item)
+        session.course_learning_outcomes.set(clo_ids)
+        session.assessments.set(assessment_ids)
+        session.learning_materials.set(material_ids)
+        return session.id
+
+    def _update_teaching_schedule(self, instance, ref_data):
+        self._validate_schedule_groups(ref_data)
         incoming_session_ids = []
 
-        for group_data in ref_data:
-            schedule_group_id = group_data.get('schedule_group', {}).get('id')
+        for group_data in (ref_data or []):
+            schedule_group_id = (group_data.get('schedule_group') or {}).get('id')
             if not schedule_group_id:
                 continue
-
-            sessions_data = group_data.get('teaching_sessions', [])
-
-            for session_item in sessions_data:
-                session_id = session_item.get('id')
-                content = session_item.get('content')
-                session_no = session_item.get('session_no', 1)
-                if not session_id and (not content or not str(content).strip()):
-                    raise serializers.ValidationError({
-                        "err_msg": f"Nội dung giảng dạy của Buổi {session_no} không được để trống."
-                    })
-                if session_id and content is not None and not str(content).strip():
-                    raise serializers.ValidationError({
-                        "err_msg": f"Nội dung giảng dạy của Buổi {session_no} không được để trống."
-                    })
-
-                clo_ids = [c['id'] if isinstance(c, dict) else c for c in
-                           session_item.get('course_learning_outcomes', [])]
-                assessment_ids = [a['id'] if isinstance(a, dict) else a for a in session_item.get('assessments', [])]
-                material_ids = [m['id'] if isinstance(m, dict) else m for m in
-                                session_item.get('learning_materials', [])]
-                session = TeachingSession.objects.filter(id=session_id,
-                                                         syllabus=instance).first() if session_id else None
-                if session:
-                    session.schedule_group_id = schedule_group_id
-                    session.session_no = max(1, int(session_item.get('session_no', session.session_no) or 1))
-                    session.content = session_item.get('content', session.content)
-                    session.save()
-                else:
-                    session = TeachingSession.objects.create(
-                        syllabus=instance,
-                        schedule_group_id=schedule_group_id,
-                        session_no=max(1, int(session_item.get('session_no', 1) or 1)),
-                        content=session_item.get('content', ''),
-                    )
-
-                self._save_session_activities(session, session_item)
-                incoming_session_ids.append(session.id)
-
-                session.course_learning_outcomes.set(clo_ids)
-                session.assessments.set(assessment_ids)
-                session.learning_materials.set(material_ids)
+            for session_item in group_data.get('teaching_sessions', []):
+                saved_id = self._upsert_single_teaching_session(
+                    instance, schedule_group_id, session_item
+                )
+                incoming_session_ids.append(saved_id)
 
         TeachingSession.objects.filter(syllabus=instance).exclude(id__in=incoming_session_ids).delete()
 
-    @staticmethod
-    def _save_session_activities(session, session_item):
-        type_cache = {t.id: t for t in TeachingActivityType.objects.all()}
-
+    @classmethod
+    def _save_session_activities(cls, session, session_item):
         incoming_activities = session_item.get('session_activities')
-        if isinstance(incoming_activities, list) and len(incoming_activities) > 0:
-            for act_item in incoming_activities:
-                if not isinstance(act_item, dict):
-                    continue
-                t_id = act_item.get('activity_type_id') or (act_item.get('activity_type') or {}).get('id')
-                if not t_id or t_id not in type_cache:
-                    continue
-                type_obj = type_cache[t_id]
-                TeachingSessionActivity.objects.update_or_create(
-                    teaching_session=session,
-                    activity_type=type_obj,
-                    defaults={
-                        'content': act_item.get('content', ''),
-                        'hours': max(0.0, float(act_item.get('hours') or 0)),
-                    }
-                )
+        if not isinstance(incoming_activities, list):
+            return
+
+        type_cache = {t.id: t for t in TeachingActivityType.objects.all()}
+        kept_type_ids = []
+
+        for act_item in incoming_activities:
+            type_obj = cls._resolve_activity_type(act_item, type_cache)
+            if not type_obj:
+                continue
+            raw_content = act_item.get('content')
+            if raw_content is None:
+                raw_content = act_item.get('activity', '')
+            hours = max(0.0, float(act_item.get('hours') or 0))
+            TeachingSessionActivity.objects.update_or_create(
+                teaching_session=session,
+                activity_type=type_obj,
+                defaults={'content': str(raw_content), 'hours': hours},
+            )
+            kept_type_ids.append(type_obj.id)
+
+        session.activities.exclude(activity_type_id__in=kept_type_ids).delete()
+
+    @staticmethod
+    def _resolve_activity_type(act_item, type_cache):
+        if not isinstance(act_item, dict):
+            return None
+        nested_type = act_item.get('activity_type')
+        nested_id = nested_type.get('id') if isinstance(nested_type, dict) else None
+        raw_id = act_item.get('activity_type_id') or nested_id
+        if raw_id is None or str(raw_id).strip() == '':
+            return None
+        try:
+            type_id = int(raw_id)
+        except (ValueError, TypeError):
+            raise serializers.ValidationError({
+                "err_msg": f"Mã loại hoạt động học tập không hợp lệ ({raw_id})."
+            })
+        type_obj = type_cache.get(type_id)
+        if not type_obj:
+            raise serializers.ValidationError({
+                "err_msg": f"Loại hoạt động học tập (ID: {type_id}) không tồn tại."
+            })
+        return type_obj
 
 class LecturerInfoSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(source='user.first_name', read_only=True)

@@ -619,20 +619,49 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
                 is_active=True,
             )
 
+    @staticmethod
+    def _merge_cloned_block_config(old_cfg: dict | None, new_cfg: dict | None) -> dict:
+        merged = copy.deepcopy(old_cfg or {})
+        for key, val in (new_cfg or {}).items():
+            if key not in merged:
+                merged[key] = val
+        return merged
+
     def _clone_template_blocks(self, old_template, new_template):
         from services.template_block_sync_service import TemplateBlockSyncService
         TemplateBlockSyncService.sync_blocks_for_template(new_template)
-        old_blocks = {b.code: b for b in old_template.blocks.all()}
+        old_blocks = list(old_template.blocks.all())
+        old_by_code = {b.code: b for b in old_blocks}
+        matched_old_ids = set()
+
         for new_b in new_template.blocks.all():
-            old_b = old_blocks.get(new_b.code)
+            old_b = old_by_code.get(new_b.code)
             if not old_b:
                 continue
+            matched_old_ids.add(old_b.id)
+            new_b.config = self._merge_cloned_block_config(old_b.config, new_b.config)
             new_b.xml_template = old_b.xml_template
             new_b.style_config = copy.deepcopy(old_b.style_config or {})
             new_b.reference_class = old_b.reference_class
             new_b.position = old_b.position
             new_b.is_active = old_b.is_active
             new_b.save()
+
+        for old_b in old_blocks:
+            if old_b.id in matched_old_ids or not old_b.is_active:
+                continue
+            TemplateBlock.objects.create(
+                template=new_template,
+                code=old_b.code,
+                name=old_b.name,
+                block_type=old_b.block_type,
+                xml_template=old_b.xml_template,
+                style_config=copy.deepcopy(old_b.style_config or {}),
+                config=copy.deepcopy(old_b.config or {}),
+                reference_class=old_b.reference_class,
+                position=old_b.position,
+                is_active=old_b.is_active,
+            )
 
     def _clone_sections(self, old_template, new_template):
         for old_main in old_template.main_sections.all():
@@ -1302,6 +1331,52 @@ class TemplateBlockView(viewsets.ModelViewSet):
         block.config = b_cfg
         block.save(update_fields=["config"])
 
+    @staticmethod
+    def _resolve_or_create_activity_type(item: dict) -> TeachingActivityType | None:
+        name = str(item.get("name") or "").strip()
+        if not name:
+            return None
+        raw_id = item.get("id")
+        is_draft = bool(item.get("is_draft"))
+        is_numeric_id = isinstance(raw_id, int) or (isinstance(raw_id, str) and raw_id.isdigit())
+        if is_numeric_id and not is_draft:
+            existing_by_id = TeachingActivityType.objects.filter(id=int(raw_id)).first()
+            if existing_by_id:
+                return existing_by_id
+        existing_by_name = TeachingActivityType.objects.filter(name__iexact=name).first()
+        if existing_by_name:
+            return existing_by_name
+        return TeachingActivityType.objects.create(name=name)
+
+    @classmethod
+    def _sync_schedule_activity_types(cls, config: dict, table_code: str) -> dict:
+        if table_code not in {"teaching_schedule", "teaching_sessions"}:
+            return config
+        if not isinstance(config, dict) or "activity_types" not in config:
+            return config
+
+        raw_list = config.get("activity_types")
+        if not isinstance(raw_list, list) or len(raw_list) == 0:
+            raise ValueError("Kế hoạch giảng dạy cần tối thiểu 1 hoạt động dạy và học.")
+
+        resolved = []
+        seen_ids = set()
+        for item in raw_list:
+            if not isinstance(item, dict):
+                continue
+            type_obj = cls._resolve_or_create_activity_type(item)
+            if not type_obj or type_obj.id in seen_ids:
+                continue
+            seen_ids.add(type_obj.id)
+            resolved.append({"id": type_obj.id, "name": type_obj.name})
+
+        if not resolved:
+            raise ValueError("Kế hoạch giảng dạy cần tối thiểu 1 hoạt động dạy và học hợp lệ.")
+
+        next_cfg = dict(config)
+        next_cfg["activity_types"] = resolved
+        return next_cfg
+
     @action(detail=True, methods=['post'], url_path='batch-save')
     def batch_save(self, request, pk=None, template_id=None):
         block = self.get_object()
@@ -1328,7 +1403,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
                 if style_config is not None:
                     block.style_config = style_config
                 if config is not None:
-                    block.config = config
+                    block.config = self._sync_schedule_activity_types(config, table_code)
                 block.save()
 
                 if label_overrides is not None:
@@ -1343,6 +1418,8 @@ class TemplateBlockView(viewsets.ModelViewSet):
                 "created_custom_columns": created,
                 "updated_custom_columns": updated,
             }, status=status.HTTP_200_OK)
+        except ValueError as val_err:
+            return Response({"error": str(val_err)}, status=status.HTTP_400_BAD_REQUEST)
         except Exception:
             logger.exception("Batch save failed for block %s", block.id)
             return Response({"error": "Không thể lưu."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

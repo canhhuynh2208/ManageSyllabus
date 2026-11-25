@@ -163,7 +163,9 @@ class StyleManager:
 
         formula = (block.config or {}).get("column_widths_formula")
         if formula:
-            TableManager._apply_column_width(table, formula=formula, table_code=code)
+            TableManager._apply_column_width(
+                table, formula=formula, table_code=code, block_config=block.config
+            )
 
     @classmethod
     def _format_cell_at(

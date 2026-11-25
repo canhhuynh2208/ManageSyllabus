@@ -134,7 +134,7 @@ export const TableRenderer = ({
   );
   const isSchedule = Boolean(
     table.is_schedule ||
-    (table.rows?.[3]?.cells?.[0]?.text?.includes("(1)") && table.rows?.[0]?.cells?.length >= 10) ||
+    (table.rows?.[3]?.cells?.[0]?.text?.includes("(1)") && table.rows?.[0]?.cells?.length >= 5) ||
     table.rows?.[0]?.cells?.[0]?.text?.toLowerCase()?.includes("tuần/buổi")
   );
   const isCenterTable = isMatrix || isLegend || (table.alignment || "").toLowerCase() === "center";

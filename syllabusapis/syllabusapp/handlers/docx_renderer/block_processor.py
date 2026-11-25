@@ -169,10 +169,13 @@ class BlockProcessor:
     ) -> None:
         code = (block.config or {}).get("code") or block.code
         resolved_table_code = table_code or (block.config or {}).get("table_code") or code
-        sub_section = sub_sections_map.get(code)
-        if not sub_section:
+        raw_sub = sub_sections_map.get(code)
+        if not raw_sub:
             ref_data = data_context.get(code)
             sub_section = {"type": "reference", "code": code, "reference_data": ref_data}
+        else:
+            sub_section = dict(raw_sub)
+        sub_section["_block_config"] = dict(block.config or {})
 
         named_styles = (block_layout or {}).get("named_styles", {})
         title_style, content_style = _extract_styles(block.style_config)
@@ -224,7 +227,9 @@ class BlockProcessor:
 
         if label_overrides and target_tables:
             for tbl in target_tables:
-                TableManager._apply_label_overrides_to_table(tbl, resolved_table_code, label_overrides)
+                TableManager._apply_label_overrides_to_table(
+                    tbl, resolved_table_code, label_overrides, block_config=block.config
+                )
             
         StyleManager._format_paragraphs(new_paras, content_style, named_styles)
         StyleManager._format_tables(target_tables, block, block_layout, content_style, custom_columns=custom_columns)

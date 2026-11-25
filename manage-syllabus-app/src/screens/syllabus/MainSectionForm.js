@@ -6,6 +6,33 @@ import SubSectionRenderer from "../../components/SubSectionRender";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
 import CustomColumnService from "../../services/customColumnService";
 
+const findDuplicateInGroup = (sessions) => {
+  const seenNos = new Set();
+  for (const s of sessions || []) {
+    const no = Number(s?.session_no);
+    if (!no) continue;
+    if (seenNos.has(no)) return no;
+    seenNos.add(no);
+  }
+  return null;
+};
+
+const findDuplicateScheduleGroup = (dirtyBlocks) => {
+  for (const block of dirtyBlocks) {
+    const code = block.data.code || block.data.reference_type;
+    if (code !== "teaching_schedule") continue;
+    const groups = block.data.reference_data || [];
+    for (let idx = 0; idx < groups.length; idx += 1) {
+      const grp = groups[idx];
+      const dupNo = findDuplicateInGroup(grp?.teaching_sessions);
+      if (!dupNo) continue;
+      const groupName = grp?.schedule_group?.name || `Nhóm ${idx + 1}`;
+      return {groupName, duplicateNo: dupNo};
+    }
+  }
+  return null;
+};
+
 const savePendingCustomValues = async (syllabusId) => {
   const customVals = useSyllabusStore.getState().customValues || {};
   const entries = Object.entries(customVals);
@@ -107,25 +134,10 @@ const MainSectionForm = ({syllabusId, mainSection, isApproved = false}) => {
         return;
       }
 
-      const duplicateSessionBlock = dirtyBlocksInCard.find((block) => {
-        const code = block.data.code || block.data.reference_type;
-        if (code !== "teaching_schedule") return false;
-        const groups = block.data.reference_data || [];
-        const seenNos = new Set();
-        for (const grp of groups) {
-          for (const s of grp?.teaching_sessions || []) {
-            const no = Number(s?.session_no);
-            if (!no) continue;
-            if (seenNos.has(no)) return true;
-            seenNos.add(no);
-          }
-        }
-        return false;
-      });
-
-      if (duplicateSessionBlock) {
+      const dupInfo = findDuplicateScheduleGroup(dirtyBlocksInCard);
+      if (dupInfo) {
         message.error(
-          "Kế hoạch giảng dạy có số buổi bị trùng lặp. Vui lòng kiểm tra lại!",
+          `Kế hoạch giảng dạy (${dupInfo.groupName}) có số buổi bị trùng lặp: Buổi ${dupInfo.duplicateNo}. Vui lòng kiểm tra lại!`,
         );
         return;
       }
@@ -268,6 +280,7 @@ const MainSectionForm = ({syllabusId, mainSection, isApproved = false}) => {
                   <SubSectionRenderer
                     item={subSection}
                     basePath={["sub_sections", subIndex]}
+                    readOnly={isApproved}
                   />
                 </div>
               </div>

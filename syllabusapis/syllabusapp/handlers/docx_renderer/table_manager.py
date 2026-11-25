@@ -3,6 +3,10 @@ from lxml import etree
 from docx.shared import Inches, Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_ALIGN_VERTICAL
+from handlers.activity_utils import (
+    build_schedule_activity_specs,
+    resolve_template_schedule_activities,
+)
 from syllabuses.models import Syllabus, CustomColumnValue
 
 PRINTABLE_TABLE_WIDTH = Inches(6.5)
@@ -31,11 +35,12 @@ class TableManager:
         table_code: str,
     ) -> None:
         if table_code in APPEND_ALL_TABLES:
+            block_cfg = getattr(block, "config", None)
             for tbl in tables:
                 cls._append_custom_columns_to_tables(
                     [tbl], custom_columns, template_id=block.template_id,
                     syllabus=syllabus, object_ids=object_ids, target_table_index=0,
-                    table_code=table_code,
+                    table_code=table_code, block_config=block_cfg,
                 )
             return
 
@@ -43,6 +48,7 @@ class TableManager:
             tables, custom_columns, template_id=block.template_id,
             syllabus=syllabus, object_ids=object_ids,
             target_table_index=target_table_index, table_code=table_code,
+            block_config=getattr(block, "config", None),
         )
 
     @classmethod
@@ -55,6 +61,7 @@ class TableManager:
         object_ids: list[str] | None = None,
         target_table_index: int = 0,
         table_code: str | None = None,
+        block_config: dict | None = None,
     ) -> None:
         if not tables or not custom_columns or target_table_index >= len(tables):
             return
@@ -68,7 +75,7 @@ class TableManager:
 
         if table_code in APPEND_ALL_TABLES:
             cls._append_schedule_custom_columns(table, custom_columns, syllabus, object_ids)
-            cls._apply_column_width(table, table_code=table_code)
+            cls._apply_column_width(table, table_code=table_code, block_config=block_config)
             return
 
         for col in custom_columns:
@@ -81,6 +88,45 @@ class TableManager:
 
         if table_code in NESTED_TABLES:
             cls._merge_nested_custom_columns(table, custom_columns)
+    @staticmethod
+    def _detect_schedule_group_key(table) -> str:
+        prev = table._element.getprevious()
+        if prev is None:
+            return "morning"
+        prev_text = "".join(prev.itertext()).strip().lower()
+        if "thực hành" in prev_text or "practice" in prev_text:
+            return "practice"
+        if "chiều" in prev_text or "tối" in prev_text or "evening" in prev_text:
+            return "evening"
+        return "morning"
+
+    @classmethod
+    def _resolve_schedule_row_custom_value(
+        cls,
+        col: dict,
+        syllabus: Syllabus | None,
+        group_key: str,
+        session_no: str,
+        fallback_obj_id: str,
+    ) -> str:
+        fallback = col.get("default_value", "") or "-"
+        col_key = col.get("column_key")
+        if not syllabus or not col_key:
+            return str(fallback)
+
+        candidates = [f"{group_key}_{session_no}", str(fallback_obj_id), str(session_no)]
+        matched = {
+            v.object_id: v.value
+            for v in CustomColumnValue.objects.filter(
+                column__column_key=col_key,
+                object_id__in=candidates,
+            )
+        }
+        for key in candidates:
+            if key in matched and matched[key] is not None:
+                return str(matched[key] or fallback)
+        return str(fallback)
+
     @classmethod
     def _append_schedule_custom_columns(
         cls,
@@ -94,6 +140,7 @@ class TableManager:
         header_count = cls._detect_schedule_header_count(table)
         has_total = cls._has_schedule_total_row(table)
         data_end_idx = len(table.rows) - 1 if has_total else len(table.rows)
+        group_key = cls._detect_schedule_group_key(table)
 
         for col in custom_columns:
             table.add_column(Inches(1.0))
@@ -109,8 +156,11 @@ class TableManager:
 
             for row_idx in range(header_count, data_end_idx):
                 data_offset = row_idx - header_count
-                obj_id = object_ids[data_offset] if object_ids and data_offset < len(object_ids) else str(data_offset + 1)
-                val_text = cls._resolve_custom_value(col, syllabus, obj_id)
+                session_no = table.rows[row_idx].cells[0].text.strip() or str(data_offset + 1)
+                obj_id = object_ids[data_offset] if object_ids and data_offset < len(object_ids) else session_no
+                val_text = cls._resolve_schedule_row_custom_value(
+                    col, syllabus, group_key, session_no, obj_id
+                )
                 table.rows[row_idx].cells[col_idx].text = val_text
 
             if has_total:
@@ -229,14 +279,47 @@ class TableManager:
             return str(fallback)
         return str(val_obj.value or fallback)
 
+    @staticmethod
+    def _build_dynamic_schedule_maps(block_config: dict | None = None):
+        raw_acts = resolve_template_schedule_activities(block_config=block_config)
+        specs = build_schedule_activity_specs(raw_acts)
+        weights = [850, 2600, 900]
+        key_map = {"col_session": 0, "col_content": 1, "col_clo": 2}
+        coords = {"col_session": (0, 0), "col_content": (0, 1), "col_clo": (0, 2)}
+
+        for idx, spec in enumerate(specs):
+            act_col = 3 + 2 * idx
+            hrs_col = 4 + 2 * idx
+            act_w = 2000 if spec.get("category") == "offline" else 1800
+            weights.extend([act_w, 650])
+            key_map[spec["act_key"]] = act_col
+            key_map[spec["hrs_key"]] = hrs_col
+            coords[spec["act_key"]] = (2, act_col)
+            coords[spec["hrs_key"]] = (2, hrs_col)
+
+        assess_col = 3 + 2 * len(specs)
+        mat_col = 4 + 2 * len(specs)
+        weights.extend([1300, 1300])
+        key_map["col_assessment"] = assess_col
+        key_map["col_material"] = mat_col
+        coords["col_assessment"] = (0, assess_col)
+        coords["col_material"] = (0, mat_col)
+        return weights, key_map, coords
+
     @classmethod
-    def _apply_column_width(cls, table, formula: str | None = None, table_code: str | None = None) -> None:
+    def _apply_column_width(
+        cls,
+        table,
+        formula: str | None = None,
+        table_code: str | None = None,
+        block_config: dict | None = None,
+    ) -> None:
         if not getattr(table, "columns", None) or len(table.columns) == 0:
             return
         col_count = len(table.columns)
         is_schedule = table_code in APPEND_ALL_TABLES or col_count >= 11
         printable_width = cls.PRINTABLE_LANDSCAPE_TABLE_WIDTH if is_schedule else cls.PRINTABLE_TABLE_WIDTH
-        weights = cls._resolve_weights(formula, col_count, is_schedule)
+        weights = cls._resolve_weights(formula, col_count, is_schedule, block_config=block_config)
 
         if not weights:
             col_width = int(printable_width / col_count)
@@ -249,7 +332,13 @@ class TableManager:
         cls._apply_widths_to_cells(table, col_widths)
 
     @classmethod
-    def _resolve_weights(cls, formula: str | None, col_count: int, is_schedule: bool) -> list[float] | None:
+    def _resolve_weights(
+        cls,
+        formula: str | None,
+        col_count: int,
+        is_schedule: bool,
+        block_config: dict | None = None,
+    ) -> list[float] | None:
         if formula and isinstance(formula, str):
             tokens = re.findall(r"\d+(?:\.\d+)?", formula)
             parsed = [float(t) for t in tokens if float(t) > 0]
@@ -262,7 +351,7 @@ class TableManager:
             if len(parsed) > col_count > 0:
                 return parsed[:col_count]
         if is_schedule:
-            base = list(cls.SCHEDULE_BASE_WEIGHTS)
+            base, _, _ = cls._build_dynamic_schedule_maps(block_config)
             if col_count > len(base):
                 base.extend([1200] * (col_count - len(base)))
             return base[:col_count]
@@ -436,20 +525,6 @@ class TableManager:
         },
     }
 
-    SCHEDULE_HEADER_COORDINATES = {
-        "col_session": (0, 0),
-        "col_content": (0, 1),
-        "col_clo": (0, 2),
-        "col_self_act": (2, 3),
-        "col_self_hrs": (2, 4),
-        "col_ftf_act": (2, 5),
-        "col_ftf_hrs": (2, 6),
-        "col_online_act": (2, 7),
-        "col_online_hrs": (2, 8),
-        "col_assessment": (0, 9),
-        "col_material": (0, 10),
-    }
-
     KV_KEY_PATTERNS = {
         "lecturer_info": {
             "faculty": ["khoa", "bộ môn", "faculty"],
@@ -460,7 +535,13 @@ class TableManager:
     }
 
     @classmethod
-    def _apply_label_overrides_to_table(cls, table, table_code: str, label_overrides: dict) -> None:
+    def _apply_label_overrides_to_table(
+        cls,
+        table,
+        table_code: str,
+        label_overrides: dict,
+        block_config: dict | None = None,
+    ) -> None:
         if not table or not getattr(table, "rows", None) or not table.rows:
             return
         if not label_overrides or not isinstance(label_overrides, dict):
@@ -468,22 +549,30 @@ class TableManager:
         if cls._is_key_value_table(table):
             cls._apply_kv_label_overrides(table, table_code, label_overrides)
             return
-        cls._apply_grid_label_overrides(table, table_code, label_overrides)
+        cls._apply_grid_label_overrides(table, table_code, label_overrides, block_config=block_config)
 
     @classmethod
-    def _apply_grid_label_overrides(cls, table, table_code: str, label_overrides: dict) -> None:
+    def _apply_grid_label_overrides(
+        cls,
+        table,
+        table_code: str,
+        label_overrides: dict,
+        block_config: dict | None = None,
+    ) -> None:
         overrides = (label_overrides or {}).get(table_code, {})
         if not overrides or not table.rows:
             return
 
         key_map = cls.TABLE_COLUMN_KEY_MAP.get(table_code, {})
         if table_code in {"teaching_schedule", "teaching_sessions"}:
-            for key, (r, c) in cls.SCHEDULE_HEADER_COORDINATES.items():
+            _, dyn_key_map, dyn_coords = cls._build_dynamic_schedule_maps(block_config)
+            for key, (r, c) in dyn_coords.items():
                 if key in overrides and r < len(table.rows) and c < len(table.columns):
                     cls._update_cell_text(table.cell(r, c), str(overrides[key]))
+            merged_map = {**key_map, **dyn_key_map}
             for key, val in overrides.items():
-                if key.startswith("custom_") and key in key_map:
-                    c_idx = key_map[key]
+                if key.startswith("custom_") and key in merged_map:
+                    c_idx = merged_map[key]
                     if c_idx < len(table.columns):
                         cls._update_cell_text(table.cell(0, c_idx), str(val))
             return

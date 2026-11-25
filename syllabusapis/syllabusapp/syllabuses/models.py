@@ -466,8 +466,8 @@ class ScheduleGroup(BaseModel):
 class TeachingActivityType(BaseModel):
     """Loại hoạt động học tập (vd: Trực tiếp, Trực tuyến, Tự học)."""
 
-    def __str__(self):
-        return self.name
+    class Meta:
+        ordering = ['id']
 
 class TeachingSession(models.Model):
     syllabus = models.ForeignKey(Syllabus, on_delete=models.CASCADE, related_name='teaching_sessions')
@@ -499,6 +499,7 @@ class TeachingSessionActivity(models.Model):
     created_date = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        ordering = ['activity_type_id', 'id']
         unique_together = ('teaching_session', 'activity_type')
 
     def __str__(self):

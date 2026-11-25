@@ -19,6 +19,8 @@ export const BlockLivePreviewPane = ({
   handleUpdateColumnLabel,
   handleResetColumnLabel,
   tableLabelOverrides,
+  draftActivityTypes,
+  isScheduleBlock,
   mobileViewTab,
 }) => (
   <div
@@ -61,6 +63,7 @@ export const BlockLivePreviewPane = ({
           column_widths_formula: columnWidthFormula,
           cell_alignments: cellAlignments,
           label_overrides: tableLabelOverrides,
+          ...(isScheduleBlock ? { activity_types: draftActivityTypes } : {}),
         }}
         debounceMs={300}
         withContext

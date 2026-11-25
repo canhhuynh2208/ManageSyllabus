@@ -1,7 +1,31 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { message } from "antd";
 import useHistoryStack from "../../hooks/useHistoryStack";
-import { DEFAULT_COLUMN_WIDTH_FORMULAS } from "./constants";
+import {
+  DEFAULT_COLUMN_WIDTH_FORMULAS,
+  DEFAULT_SCHEDULE_ACTIVITIES,
+  buildScheduleDefaultWidthFormula,
+} from "./constants";
+
+const resolveInitialActivities = (cfg, resolvedCode) => {
+  const isSchedule =
+    resolvedCode === "teaching_schedule" || resolvedCode === "teaching_sessions";
+  if (!isSchedule) return [];
+  const saved = cfg?.activity_types;
+  if (Array.isArray(saved) && saved.length > 0) {
+    return saved.map((a) => ({ ...a }));
+  }
+  return DEFAULT_SCHEDULE_ACTIVITIES.map((a) => ({ ...a }));
+};
+
+const areActivityListsEqual = (listA = [], listB = []) => {
+  if (listA.length !== listB.length) return false;
+  return listA.every(
+    (item, idx) =>
+      String(item?.id ?? "") === String(listB[idx]?.id ?? "") &&
+      String(item?.name || "").trim() === String(listB[idx]?.name || "").trim(),
+  );
+};
 
 export const areObjectsEqual = (a, b) => {
   if (a === b) return true;
@@ -36,6 +60,7 @@ export const useBlockDrawerHistory = ({
   const [cellAlignments, setCellAlignments] = useState({});
   const [tableLabelOverrides, setTableLabelOverrides] = useState({});
   const [draftCustomColumns, setDraftCustomColumns] = useState([]);
+  const [draftActivityTypes, setDraftActivityTypes] = useState([]);
 
   const { pushSnapshot, undo, redo, reset, canUndo, canRedo } = useHistoryStack(40);
   const isRestoringRef = useRef(false);
@@ -51,6 +76,7 @@ export const useBlockDrawerHistory = ({
     columnOverrides: { ...columnOverrides },
     tableLabelOverrides: { ...tableLabelOverrides },
     draftCustomColumns: [...draftCustomColumns],
+    draftActivityTypes: draftActivityTypes.map((a) => ({ ...a })),
   }), [
     titleStyle,
     contentStyle,
@@ -61,6 +87,7 @@ export const useBlockDrawerHistory = ({
     columnOverrides,
     tableLabelOverrides,
     draftCustomColumns,
+    draftActivityTypes,
   ]);
 
   const applySnapshot = useCallback((snap) => {
@@ -75,6 +102,7 @@ export const useBlockDrawerHistory = ({
     setColumnOverrides(snap.columnOverrides || {});
     setTableLabelOverrides(snap.tableLabelOverrides || {});
     setDraftCustomColumns(snap.draftCustomColumns || []);
+    setDraftActivityTypes(snap.draftActivityTypes || []);
     setTimeout(() => {
       isRestoringRef.current = false;
     }, 50);
@@ -110,8 +138,13 @@ export const useBlockDrawerHistory = ({
     const initColOverrides = (block.config || {}).column_overrides || {};
     setColumnOverrides(initColOverrides);
     const resolvedCode = (block.config || {}).table_code || (block.config || {}).code || block.code?.toLowerCase();
+    const initActivities = resolveInitialActivities(block.config || {}, resolvedCode);
+    setDraftActivityTypes(initActivities);
     const savedFormula = (block.config || {}).column_widths_formula;
-    const defaultFormula = DEFAULT_COLUMN_WIDTH_FORMULAS[resolvedCode] || "";
+    const isSched = resolvedCode === "teaching_schedule" || resolvedCode === "teaching_sessions";
+    const defaultFormula = isSched
+      ? buildScheduleDefaultWidthFormula(initActivities)
+      : DEFAULT_COLUMN_WIDTH_FORMULAS[resolvedCode] || "";
     const initFormula = savedFormula || defaultFormula;
     setColumnWidthFormula(initFormula);
     const initAlignments = (block.config || {}).cell_alignments || {};
@@ -144,6 +177,7 @@ export const useBlockDrawerHistory = ({
       columnOverrides: initColOverrides,
       tableLabelOverrides: { ...existingLabels },
       draftCustomColumns: [...filtered],
+      draftActivityTypes: initActivities.map((a) => ({ ...a })),
     });
     isInitializedRef.current = true;
   }, [block, blockLayout, customColumns, reset]);
@@ -164,6 +198,7 @@ export const useBlockDrawerHistory = ({
     columnOverrides,
     tableLabelOverrides,
     draftCustomColumns,
+    draftActivityTypes,
     getCurrentSnapshot,
     pushSnapshot,
   ]);
@@ -199,8 +234,16 @@ export const useBlockDrawerHistory = ({
     if (isDisplayTypeSupported && (cfg.display_type || "TABLE") !== displayType) return true;
     if (isDisplayTypeSupported && tableCode === "credit" && (cfg.text_format || "INLINE") !== textFormat) return true;
     const resolvedCode = cfg.table_code || cfg.code || block.code?.toLowerCase();
+    const initialActs = resolveInitialActivities(cfg, resolvedCode);
+    if (!areActivityListsEqual(draftActivityTypes, initialActs)) return true;
+
     const savedFormula = (cfg.column_widths_formula || "").trim();
-    const defaultFormula = (DEFAULT_COLUMN_WIDTH_FORMULAS[resolvedCode] || "").trim();
+    const isSched = resolvedCode === "teaching_schedule" || resolvedCode === "teaching_sessions";
+    const defaultFormula = (
+      isSched
+        ? buildScheduleDefaultWidthFormula(initialActs)
+        : DEFAULT_COLUMN_WIDTH_FORMULAS[resolvedCode] || ""
+    ).trim();
     const effectiveInitialFormula = savedFormula || defaultFormula;
     if ((columnWidthFormula || "").trim() !== effectiveInitialFormula) return true;
     if (!areObjectsEqual(cellAlignments, cfg.cell_alignments || {})) return true;
@@ -228,6 +271,7 @@ export const useBlockDrawerHistory = ({
     columnOverrides,
     tableLabelOverrides,
     draftCustomColumns,
+    draftActivityTypes,
     customColumns,
     isDisplayTypeSupported,
     tableCode,
@@ -252,6 +296,8 @@ export const useBlockDrawerHistory = ({
     setTableLabelOverrides,
     draftCustomColumns,
     setDraftCustomColumns,
+    draftActivityTypes,
+    setDraftActivityTypes,
     handleUndo,
     handleRedo,
     canUndo,

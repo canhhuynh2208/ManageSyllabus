@@ -8,12 +8,15 @@ export const useSyllabusStore = create((set, get) => ({
   localBlocks: {},
   conflicts: [],
   labelOverrides: {},
+  teachingActivityTypes: [],
   customColumns: [],
   customValues: {},
   currentSyllabus: null,
 
   setCurrentSyllabus: (s) => set({ currentSyllabus: s || null }),
   setLabelOverrides: (overrides) => set({ labelOverrides: overrides || {} }),
+  setTeachingActivityTypes: (types) =>
+    set({ teachingActivityTypes: Array.isArray(types) ? types : [] }),
   setCustomColumns: (columns) => set({ customColumns: columns || [] }),
   setCustomValues: (values) => set({ customValues: values || {} }),
   updateCustomValue: (columnId, val) =>

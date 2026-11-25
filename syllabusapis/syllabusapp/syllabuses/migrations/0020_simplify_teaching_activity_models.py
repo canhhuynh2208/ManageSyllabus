@@ -19,9 +19,13 @@ class Migration(migrations.Migration):
             old_name='activity',
             new_name='content',
         ),
-        # Bỏ ordering cũ dùng activity_type__position
+        # Cập nhật ordering ổn định sau khi xóa position
+        migrations.AlterModelOptions(
+            name='teachingactivitytype',
+            options={'ordering': ['id']},
+        ),
         migrations.AlterModelOptions(
             name='teachingsessionactivity',
-            options={},
+            options={'ordering': ['activity_type_id', 'id']},
         ),
     ]

@@ -14,9 +14,12 @@ import {
   ADMINISTRATIVE_COLORS,
   NESTED_TABLE_LEVELS,
   UNSUPPORTED_CUSTOM_COLUMN,
+  buildScheduleDefaultColumns,
+  buildScheduleDefaultWidthFormula,
 } from "./constants";
 import StyleControls from "./StyleControls";
 import CustomColumnSection from "./CustomColumnSection";
+import ScheduleActivitySection from "./ScheduleActivitySection";
 import CustomColumnModal from "./CustomColumnModal";
 import DrawerFooterActions from "./DrawerFooterActions";
 import { BlockDrawerTitle, BlockDrawerHeaderActions } from "./BlockDrawerHeader";
@@ -76,6 +79,8 @@ export const BlockFormatDrawer = ({
     setTableLabelOverrides,
     draftCustomColumns,
     setDraftCustomColumns,
+    draftActivityTypes,
+    setDraftActivityTypes,
     handleUndo,
     handleRedo,
     canUndo,
@@ -129,6 +134,27 @@ export const BlockFormatDrawer = ({
     return block?.table_schema || block?.config?.table_schema || null;
   }, [block]);
 
+  const isScheduleBlock =
+    tableCode === "teaching_schedule" || tableCode === "teaching_sessions";
+
+  const effectiveDefaultFormula = useMemo(
+    () =>
+      isScheduleBlock
+        ? buildScheduleDefaultWidthFormula(draftActivityTypes)
+        : DEFAULT_COLUMN_WIDTH_FORMULAS[tableCode] || "",
+    [isScheduleBlock, draftActivityTypes, tableCode],
+  );
+
+  const handleChangeActivityTypes = (nextActivities) => {
+    const prevDefault = buildScheduleDefaultWidthFormula(draftActivityTypes);
+    const nextDefault = buildScheduleDefaultWidthFormula(nextActivities);
+    const currentTrimmed = (columnWidthFormula || "").trim();
+    if (!currentTrimmed || currentTrimmed === prevDefault) {
+      setColumnWidthFormula(nextDefault);
+    }
+    setDraftActivityTypes(nextActivities);
+  };
+
   const baseCols = useMemo(() => {
     if (block?.block_type === "table" && Array.isArray(effectiveTableSchema?.columns) && effectiveTableSchema.columns.length > 0) {
       const cols = [];
@@ -146,12 +172,16 @@ export const BlockFormatDrawer = ({
       });
       return cols;
     }
+    if (isScheduleBlock) {
+      const schedCols = buildScheduleDefaultColumns(draftActivityTypes);
+      return schedCols.map((c) => tableLabelOverrides[c.key] || c.defaultLabel);
+    }
     const defCols = DEFAULT_COLUMN_LABELS[tableCode];
     if (defCols) {
       return defCols.map((c) => tableLabelOverrides[c.key] || c.defaultLabel);
     }
     return TABLE_DEFAULT_COLUMNS[tableCode] || ["Cột 1", "Cột 2", "Cột 3"];
-  }, [block, effectiveTableSchema, tableCode, tableLabelOverrides]);
+  }, [block, effectiveTableSchema, isScheduleBlock, draftActivityTypes, tableCode, tableLabelOverrides]);
 
   const defaultCols = useMemo(() => {
     if (block?.block_type === "table" && Array.isArray(effectiveTableSchema?.columns) && effectiveTableSchema.columns.length > 0) {
@@ -174,6 +204,9 @@ export const BlockFormatDrawer = ({
       });
       return cols;
     }
+    if (isScheduleBlock) {
+      return buildScheduleDefaultColumns(draftActivityTypes);
+    }
     if (DEFAULT_COLUMN_LABELS[tableCode]) {
       return DEFAULT_COLUMN_LABELS[tableCode];
     }
@@ -187,7 +220,7 @@ export const BlockFormatDrawer = ({
       key: `col_${idx}`,
       defaultLabel: label,
     }));
-  }, [block, effectiveTableSchema, tableCode, baseCols]);
+  }, [block, effectiveTableSchema, isScheduleBlock, draftActivityTypes, tableCode, baseCols]);
 
   const tableCustomCols = useMemo(
     () => (draftCustomColumns || []).filter((col) => Boolean(col.table_code && col.table_code === tableCode)),
@@ -275,6 +308,7 @@ export const BlockFormatDrawer = ({
             column_overrides: columnOverrides,
             column_widths_formula: columnWidthFormula,
             cell_alignments: cellAlignments,
+            ...(isScheduleBlock ? { activity_types: draftActivityTypes } : {}),
           },
         }
       );
@@ -297,6 +331,7 @@ export const BlockFormatDrawer = ({
         column_overrides: columnOverrides,
         column_widths_formula: columnWidthFormula,
         cell_alignments: cellAlignments,
+        ...(isScheduleBlock ? { activity_types: draftActivityTypes } : {}),
       },
       new_custom_columns: newCols.map((c) => ({
         column_label: c.column_label,
@@ -488,9 +523,18 @@ export const BlockFormatDrawer = ({
         >
           <Collapse defaultActiveKey={["title", "content"]} items={collapseItems} />
 
+          {isTableBlock && isScheduleBlock && (
+            <ScheduleActivitySection
+              tableCode={tableCode}
+              activityTypes={draftActivityTypes}
+              onChangeActivityTypes={handleChangeActivityTypes}
+            />
+          )}
+
           {isTableBlock && supportsCustomColumn && (
             <CustomColumnSection
               tableCode={tableCode}
+              baseColCount={baseCols.length}
               supportsCustomColumn={supportsCustomColumn}
               isNested={isNested}
               draftCustomColumns={draftCustomColumns}
@@ -515,7 +559,7 @@ export const BlockFormatDrawer = ({
               <TableColumnWidthControl
                 columns={effectiveTableCols}
                 tableCode={tableCode}
-                defaultFormula={DEFAULT_COLUMN_WIDTH_FORMULAS[tableCode] || ""}
+                defaultFormula={effectiveDefaultFormula}
                 value={columnWidthFormula}
                 onChange={setColumnWidthFormula}
               />
@@ -539,6 +583,8 @@ export const BlockFormatDrawer = ({
           handleUpdateColumnLabel={handleUpdateColumnLabel}
           handleResetColumnLabel={handleResetColumnLabel}
           tableLabelOverrides={tableLabelOverrides}
+          draftActivityTypes={draftActivityTypes}
+          isScheduleBlock={isScheduleBlock}
           mobileViewTab={mobileViewTab}
         />
       </div>

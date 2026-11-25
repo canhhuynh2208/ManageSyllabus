@@ -5,7 +5,7 @@ import { getPlugin } from "../../plugins/Registry";
 
 const { Text } = Typography;
 
-export const SubSectionRenderer = ({ item, basePath }) => {
+export const SubSectionRenderer = ({ item, basePath, readOnly = false }) => {
   const Plugin = getPlugin(item.type, item.code);
   const TargetComponent = Plugin ? Plugin.Editor : null;
 
@@ -28,7 +28,7 @@ export const SubSectionRenderer = ({ item, basePath }) => {
     );
   }
 
-  return <TargetComponent item={item} basePath={basePath} />;
+  return <TargetComponent item={item} basePath={basePath} readOnly={readOnly} />;
 };
 
 export default SubSectionRenderer;
