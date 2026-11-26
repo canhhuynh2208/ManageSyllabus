@@ -951,6 +951,80 @@ class CreditDisplayTypeStrategyTestCase(TestCase):
         paras = [p.text for p in doc.paragraphs if p.text.strip()]
         self.assertIn("Tổng tín chỉ: 3 tín chỉ (Lý thuyết chuẩn: 2, Thực hành: 1, Số giờ tự học: 30 giờ)", paras[1])
 
+    def test_credit_hybrid_with_three_text_custom_columns(self):
+        from docx import Document
+        from handlers.docx_renderer.block_processor import BlockProcessor
+        from handlers.preview_builder import PreviewBuilder
+
+        doc = Document()
+        block = TemplateBlock(code="BLOCK_CREDIT", name="Số tín chỉ", block_type="reference")
+        block.config = {"code": "credit", "table_code": "credit", "display_type": "TABLE"}
+        block_layout = {"named_styles": {"SYLLABUS_TABLE_BODY": {"bold": False}}}
+        custom_cols = [
+            {"column_key": "c_1", "column_label": "Hình thức", "column_type": "text", "default_value": "Bắt buộc"},
+            {"column_key": "c_2", "column_label": "Ngôn ngữ", "column_type": "text", "default_value": "Tiếng Việt"},
+            {"column_key": "c_3", "column_label": "Ghi chú", "column_type": "text", "default_value": "Có thực hành"},
+        ]
+        BlockProcessor._render_block(
+            doc, block, {}, block_layout, sub_sections_map=self.sub_map, custom_columns=custom_cols
+        )
+        self.assertEqual(len(doc.tables), 1)
+        tbl = doc.tables[0]
+        self.assertEqual(len(tbl.columns), 4)
+        self.assertEqual(len(tbl.rows), 4)
+        self.assertEqual(tbl.rows[2].cells[0].text, "Hình thức: Bắt buộc")
+        self.assertEqual(tbl.rows[2].cells[2].text, "Ngôn ngữ: Tiếng Việt")
+        self.assertEqual(tbl.rows[3].cells[0].text, "Ghi chú: Có thực hành")
+        self.assertTrue(tbl.rows[2].cells[0].paragraphs[0].runs[0].bold)
+        self.assertFalse(tbl.rows[2].cells[0].paragraphs[0].runs[1].bold)
+
+        serialized = PreviewBuilder._serialize_table(tbl._tbl)
+        self.assertEqual(len(serialized["rows"][0]["cells"]), 4)
+        self.assertEqual([c["colspan"] for c in serialized["rows"][2]["cells"]], [2, 2])
+        self.assertEqual([c["colspan"] for c in serialized["rows"][3]["cells"]], [4])
+
+    def test_credit_hybrid_keeps_numeric_cols_horizontal_and_text_cols_below(self):
+        from docx import Document
+        from handlers.docx_renderer.block_processor import BlockProcessor
+        from handlers.preview_builder import PreviewBuilder
+
+        doc = Document()
+        block = TemplateBlock(code="BLOCK_CREDIT", name="Số tín chỉ", block_type="reference")
+        block.config = {"code": "credit", "table_code": "credit", "display_type": "TABLE"}
+        custom_cols = [
+            {"column_key": "c_num", "column_label": "Số buổi", "column_type": "int", "default_value": "15"},
+            {"column_key": "c_txt1", "column_label": "Hình thức", "column_type": "text", "default_value": "Bắt buộc"},
+            {"column_key": "c_txt2", "column_label": "Ghi chú", "column_type": "text", "default_value": "Phòng máy"},
+        ]
+        BlockProcessor._render_block(
+            doc, block, {}, {}, sub_sections_map=self.sub_map, custom_columns=custom_cols
+        )
+        tbl = doc.tables[0]
+        self.assertEqual(len(tbl.columns), 5)
+        self.assertEqual(len(tbl.rows), 3)
+        self.assertEqual(tbl.rows[0].cells[4].text, "Số buổi")
+        self.assertEqual(tbl.rows[1].cells[4].text, "15")
+        serialized = PreviewBuilder._serialize_table(tbl._tbl)
+        self.assertEqual([c["colspan"] for c in serialized["rows"][2]["cells"]], [2, 3])
+
+    def test_credit_two_numeric_custom_columns_stay_horizontal(self):
+        from docx import Document
+        from handlers.docx_renderer.block_processor import BlockProcessor
+
+        doc = Document()
+        block = TemplateBlock(code="BLOCK_CREDIT", name="Số tín chỉ", block_type="reference")
+        block.config = {"code": "credit", "table_code": "credit", "display_type": "TABLE"}
+        custom_cols = [
+            {"column_key": "c_1", "column_label": "Số buổi", "column_type": "int", "default_value": "15"},
+            {"column_key": "c_2", "column_label": "Số tuần", "column_type": "decimal", "default_value": "7.5"},
+        ]
+        BlockProcessor._render_block(
+            doc, block, {}, {}, sub_sections_map=self.sub_map, custom_columns=custom_cols
+        )
+        tbl = doc.tables[0]
+        self.assertEqual(len(tbl.columns), 6)
+        self.assertEqual(len(tbl.rows), 2)
+
 
 
 class TableManagerLabelOverridesTests(TestCase):
@@ -1117,5 +1191,50 @@ class TableManagerLabelOverridesTests(TestCase):
             self.template.blocks.filter(is_active=True).count(),
         )
         self.assertEqual(cloned_tpl.block_layout, self.template.block_layout)
+
+
+class MaterialSubRendererIsolationTestCase(TestCase):
+    """Kiểm tra MaterialSubRenderer không ghi đè nhầm đoạn văn của block đứng trước."""
+
+    def test_material_renderer_scoped_to_current_block_in_full_doc(self):
+        from handlers.docx_renderer.block_processor import BlockProcessor
+
+        doc = Document()
+        credit_p = doc.add_paragraph("• Tổng số: Giáo trình Cấu trúc dữ liệu hỗ trợ thực hành.")
+        other_p = doc.add_paragraph("10. Mục kế tiếp cần giữ nguyên")
+
+        block = TemplateBlock(
+            code="learning_material",
+            name="Học liệu",
+            block_type="reference",
+            config={"code": "learning_material"},
+        )
+        sub_map = {
+            "learning_material": {
+                "type": "reference",
+                "code": "learning_material",
+                "reference_data": [
+                    {"name": "Giáo trình Python", "type_material": {"name": "Giáo trình"}},
+                    {"name": "Tài liệu tham khảo SQL", "type_material": {"name": "Tài liệu tham khảo"}},
+                ],
+            }
+        }
+        BlockProcessor._render_block(doc, block, {}, {}, sub_sections_map=sub_map, sub_position=5)
+
+        self.assertIn("Giáo trình Cấu trúc dữ liệu", credit_p.text)
+        self.assertEqual(other_p.text, "10. Mục kế tiếp cần giữ nguyên")
+        texts = [p.text for p in doc.paragraphs]
+        idx = texts.index("5. Học liệu")
+        self.assertEqual(
+            texts[idx:idx + 5],
+            [
+                "5. Học liệu",
+                "• Giáo trình / Textbooks:",
+                "[1]. Giáo trình Python",
+                "• Tài liệu tham khảo / Other Materials:",
+                "[1]. Tài liệu tham khảo SQL",
+            ],
+        )
+
 
 

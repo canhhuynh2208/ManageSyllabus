@@ -6,14 +6,6 @@ DEFAULT_SCHEDULE_ACTIVITIES = [
     {"id": 2, "name": "Hoạt động trực tuyến (Online)"},
 ]
 
-CATEGORY_SORT_ORDER = {"self_study": 0, "offline": 1, "online": 2}
-
-STANDARD_HEADER_LABELS = {
-    "self_study": "Tự học/Self-study",
-    "offline": "Trực tiếp/FTF\nLý thuyết/Theory",
-    "online": "Trực tuyến (nếu có)/Online (if any)\nLý thuyết/Theory",
-}
-
 STANDARD_COLUMN_KEYS = {
     "self_study": ("col_self_act", "col_self_hrs"),
     "offline": ("col_ftf_act", "col_ftf_hrs"),
@@ -98,11 +90,6 @@ def resolve_template_schedule_activities(
     return get_default_schedule_activities()
 
 
-def _resolve_header_label(name: str, category: str) -> str:
-    """Xác định tiêu đề nhóm cột ở dòng 1 bảng DOCX (đồng bộ 1:1 với tên hoạt động)."""
-    return name
-
-
 def build_schedule_activity_specs(activity_types: list[dict] | None = None) -> list[dict]:
     """Sinh thông số cột đầy đủ (id, name, category, header_label, act_key, hrs_key)."""
     items = normalize_activity_types_config(activity_types)
@@ -127,7 +114,7 @@ def build_schedule_activity_specs(activity_types: list[dict] | None = None) -> l
             "id": raw_id,
             "name": name,
             "category": category,
-            "header_label": _resolve_header_label(name, category),
+            "header_label": name,
             "act_key": act_key,
             "hrs_key": hrs_key,
         })

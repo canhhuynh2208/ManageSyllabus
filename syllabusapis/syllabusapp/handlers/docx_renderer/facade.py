@@ -103,6 +103,8 @@ class ShellDocxRenderer:
         )
 
         self.header_footer_renderer.render_footer(doc, footer_cfg, syllabus=syllabus)
+        self.header_footer_renderer.render_page_number_footer(doc)
+        self._enable_update_fields_on_open(doc)
 
         output_buffer = io.BytesIO()
         doc.save(output_buffer)
@@ -241,6 +243,7 @@ class ShellDocxRenderer:
                 if isinstance(sub, dict) and sub.get("code")
             }
         except Exception:
+            logger.exception("Không thể trích xuất sub_sections cho syllabus %s", getattr(syllabus, "id", None))
             return {}
 
     def _load_shell_doc(self, template: TemplateSyllabus) -> Document:
@@ -262,10 +265,53 @@ class ShellDocxRenderer:
 
         return None
 
+    @staticmethod
+    def _enable_update_fields_on_open(doc: Document) -> None:
+        """Bật cờ updateFields để MS Word tự cập nhật số trang PAGE/NUMPAGES khi mở file."""
+        try:
+            settings_el = doc.settings.element
+        except Exception:
+            return
+        tag = f"{{{W_NS}}}updateFields"
+        existing = settings_el.find(tag)
+        if existing is None:
+            from lxml import etree
+
+            existing = etree.SubElement(settings_el, tag)
+        existing.set(f"{{{W_NS}}}val", "true")
+
+    @staticmethod
+    def _clear_hf_part(part) -> None:
+        if part is None or part.is_linked_to_previous:
+            return
+        el = part._element
+        for child in list(el):
+            el.remove(child)
+
+    @classmethod
+    def _clear_section_headers_footers(cls, doc: Document) -> None:
+        """Xóa toàn bộ header/footer cũ từ shell DOCX để tránh thừa số trang ở đầu trang."""
+        for sec in doc.sections:
+            sec.different_first_page_header_footer = False
+            for attr in (
+                "header",
+                "first_page_header",
+                "even_page_header",
+                "footer",
+                "first_page_footer",
+                "even_page_footer",
+            ):
+                cls._clear_hf_part(getattr(sec, attr, None))
+
     def _clean_body_preserve_sect_pr(self, doc: Document) -> None:
-        """Xóa toàn bộ nội dung body nhưng bảo toàn thẻ sectPr ở cuối."""
+        """Xóa toàn bộ nội dung body nhưng bảo toàn thẻ sectPr ở cuối và làm sạch header/footer cũ."""
+        self._clear_section_headers_footers(doc)
         body = doc._body._element
         sect_pr = body.find(f"{{{W_NS}}}sectPr")
+        if sect_pr is not None:
+            pg_num = sect_pr.find(f"{{{W_NS}}}pgNumType")
+            if pg_num is not None:
+                sect_pr.remove(pg_num)
         for child in list(body):
             if child != sect_pr:
                 body.remove(child)

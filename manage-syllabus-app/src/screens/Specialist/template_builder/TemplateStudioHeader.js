@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Button,
   Input,
@@ -59,6 +59,7 @@ const TemplateStudioHeader = ({
   publishedAt,
   isActive,
   syncStatus,
+  hasUnsavedChanges,
   actionLoading,
   canRollback,
   previewUrl,
@@ -75,6 +76,14 @@ const TemplateStudioHeader = ({
   onPublish,
 }) => {
   const [localName, setLocalName] = useState(templateName || "");
+
+  useEffect(() => {
+    setLocalName(templateName || "");
+  }, [templateName]);
+
+  const canSave = Boolean(
+    hasUnsavedChanges ?? (syncStatus === "unsaved" || syncStatus === "error"),
+  );
 
   const handleBlur = () => {
     if (localName.trim() === templateName) return;
@@ -149,15 +158,24 @@ const TemplateStudioHeader = ({
             </Button>
           )}
 
-          <Button
-            type={syncStatus === "unsaved" ? "primary" : "default"}
-            icon={<SaveOutlined />}
-            onClick={onSaveManual}
-            loading={actionLoading}
-            className={syncStatus === "unsaved" ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}
+          <Tooltip
+            title={
+              canSave
+                ? "Lưu thay đổi cấu trúc và tên mẫu"
+                : "Không có thay đổi cấu trúc hoặc tên mẫu cần lưu"
+            }
           >
-            Lưu thay đổi
-          </Button>
+            <Button
+              type={canSave ? "primary" : "default"}
+              icon={<SaveOutlined />}
+              onClick={onSaveManual}
+              loading={actionLoading}
+              disabled={!canSave || actionLoading}
+              className={canSave ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}
+            >
+              Lưu thay đổi
+            </Button>
+          </Tooltip>
 
           <Popconfirm
             title="Xác nhận Ban hành Đề cương mẫu?"

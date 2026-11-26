@@ -4,8 +4,14 @@ handlers/renderers/complex/material_renderer.py
 Sub-Renderer xử lý mục Học liệu (Textbooks & Learning Materials).
 """
 
+import re
 from docx import Document
 from handlers.renderers.base_sub_renderer import BaseSubRenderer
+
+TEXTBOOK_HEADING_RE = re.compile(r"^[•\-\*\d\.\s]*(giáo trình|textbooks)\b", re.IGNORECASE)
+REFERENCE_HEADING_RE = re.compile(
+    r"^[•\-\*\d\.\s]*(tài liệu tham khảo|other materials)\b", re.IGNORECASE
+)
 
 
 class MaterialSubRenderer(BaseSubRenderer):
@@ -22,18 +28,26 @@ class MaterialSubRenderer(BaseSubRenderer):
         if not ref_data or not isinstance(ref_data, list):
             return
 
+        start_idx = max(0, int(sub_section.get("_para_start_idx") or 0))
         textbooks, refs = self._categorize_materials(ref_data)
-        if not self._update_textbooks(doc, textbooks) and textbooks:
+
+        if textbooks and not self._update_existing_section(
+            doc, start_idx, TEXTBOOK_HEADING_RE, textbooks
+        ):
             self._create_section(doc, "Giáo trình / Textbooks", textbooks)
 
-        if not self._update_references(doc, refs) and refs:
+        if refs and not self._update_existing_section(
+            doc, start_idx, REFERENCE_HEADING_RE, refs
+        ):
             self._create_section(doc, "Tài liệu tham khảo / Other Materials", refs)
 
     @staticmethod
-    def _categorize_materials(items: list) -> tuple:
+    def _categorize_materials(items: list) -> tuple[list[str], list[str]]:
         textbooks, refs = [], []
         for it in items:
             name = (it.get("name") or "").strip()
+            if not name:
+                continue
             type_obj = it.get("type_material") or {}
             type_name = type_obj.get("name", "").lower() if isinstance(type_obj, dict) else ""
             if "giáo trình" in type_name or "textbook" in type_name:
@@ -43,35 +57,29 @@ class MaterialSubRenderer(BaseSubRenderer):
         return textbooks, refs
 
     @staticmethod
-    def _update_textbooks(doc: Document, items: list) -> bool:
+    def _update_existing_section(
+        doc: Document,
+        start_idx: int,
+        heading_pattern: re.Pattern,
+        items: list[str],
+    ) -> bool:
         if not items:
             return True
-        for idx, p in enumerate(doc.paragraphs):
-            t = p.text.strip().lower()
-            if "giáo trình" not in t and "textbooks" not in t:
+        paragraphs = doc.paragraphs
+        for idx in range(start_idx, len(paragraphs)):
+            text = paragraphs[idx].text.strip()
+            if not text or len(text) > 100:
                 continue
-            if idx + 1 < len(doc.paragraphs):
+            if not heading_pattern.match(text):
+                continue
+            if idx + 1 < len(paragraphs):
                 lines = [f"[{i}]. {name}" for i, name in enumerate(items, start=1)]
-                doc.paragraphs[idx + 1].text = "\n".join(lines)
+                paragraphs[idx + 1].text = "\n".join(lines)
             return True
         return False
 
     @staticmethod
-    def _update_references(doc: Document, items: list) -> bool:
-        if not items:
-            return True
-        for idx, p in enumerate(doc.paragraphs):
-            t = p.text.strip().lower()
-            if "tài liệu tham khảo" not in t and "other materials" not in t:
-                continue
-            if idx + 1 < len(doc.paragraphs):
-                lines = [f"[{i}]. {name}" for i, name in enumerate(items, start=1)]
-                doc.paragraphs[idx + 1].text = "\n".join(lines)
-            return True
-        return False
-
-    @staticmethod
-    def _create_section(doc: Document, title: str, items: list) -> None:
+    def _create_section(doc: Document, title: str, items: list[str]) -> None:
         p = doc.add_paragraph()
         p.add_run(f"• {title}:").bold = True
         for i, name in enumerate(items, start=1):

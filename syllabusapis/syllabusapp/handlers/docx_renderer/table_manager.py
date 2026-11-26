@@ -13,9 +13,9 @@ PRINTABLE_TABLE_WIDTH = Inches(6.48)
 PRINTABLE_LANDSCAPE_TABLE_WIDTH = Inches(10.10)
 COMPACT_COL_THRESHOLD = 12
 ULTRA_COMPACT_COL_THRESHOLD = 14
-SCHEDULE_BASE_WEIGHTS = [850, 2600, 900, 1800, 650, 2000, 650, 1800, 650, 1300, 1300]
 NESTED_TABLES = {"course_learning_outcomes", "assessment_method"}
 APPEND_ALL_TABLES = {"teaching_schedule"}
+CREDIT_NUMERIC_COLUMN_TYPES = {"int", "decimal", "float", "number"}
 
 
 class TableManager:
@@ -23,7 +23,6 @@ class TableManager:
 
     PRINTABLE_TABLE_WIDTH = PRINTABLE_TABLE_WIDTH
     PRINTABLE_LANDSCAPE_TABLE_WIDTH = PRINTABLE_LANDSCAPE_TABLE_WIDTH
-    SCHEDULE_BASE_WEIGHTS = SCHEDULE_BASE_WEIGHTS
 
     @classmethod
     def _apply_custom_columns(
@@ -80,16 +79,94 @@ class TableManager:
             cls._apply_column_width(table, table_code=table_code, block_config=block_config)
             return
 
+        if table_code == "credit":
+            grid_cols, hybrid_cols = cls._split_credit_custom_columns(custom_columns)
+            cls._append_horizontal_custom_columns(table, grid_cols, syllabus, object_ids)
+            cls._append_credit_hybrid_rows(table, hybrid_cols, syllabus, object_ids)
+            return
+
+        cls._append_horizontal_custom_columns(table, custom_columns, syllabus, object_ids)
+
+        if table_code in NESTED_TABLES:
+            cls._merge_nested_custom_columns(table, custom_columns)
+
+    @staticmethod
+    def _split_credit_custom_columns(
+        custom_columns: list[dict] | None,
+    ) -> tuple[list[dict], list[dict]]:
+        """Tách custom columns của bảng credit: từ 2 cột trở lên thì cột text xuống hàng hybrid."""
+        if not custom_columns or len(custom_columns) < 2:
+            return list(custom_columns or []), []
+        grid_cols, hybrid_cols = [], []
+        for col in custom_columns:
+            col_type = str(col.get("column_type") or "text").strip().lower()
+            target = grid_cols if col_type in CREDIT_NUMERIC_COLUMN_TYPES else hybrid_cols
+            target.append(col)
+        return grid_cols, hybrid_cols
+
+    @classmethod
+    def _append_horizontal_custom_columns(
+        cls,
+        table,
+        custom_columns: list[dict] | None,
+        syllabus: Syllabus | None,
+        object_ids: list[str] | None,
+    ) -> None:
+        if not custom_columns:
+            return
         for col in custom_columns:
             table.add_column(Inches(1.0))
-            header_cell = table.rows[0].cells[-1]
-            header_cell.text = col.get("column_label", "")
+            table.rows[0].cells[-1].text = col.get("column_label", "")
             for row_idx, row in enumerate(table.rows[1:], start=1):
                 obj_id = object_ids[row_idx - 1] if object_ids and row_idx <= len(object_ids) else str(row_idx)
                 row.cells[-1].text = cls._resolve_custom_value(col, syllabus, obj_id)
 
-        if table_code in NESTED_TABLES:
-            cls._merge_nested_custom_columns(table, custom_columns)
+    @classmethod
+    def _append_credit_hybrid_rows(
+        cls,
+        table,
+        hybrid_cols: list[dict] | None,
+        syllabus: Syllabus | None,
+        object_ids: list[str] | None,
+    ) -> None:
+        if not hybrid_cols or not getattr(table, "rows", None):
+            return
+        grid_len = len(table.rows[0].cells)
+        if grid_len <= 0:
+            return
+        obj_id = object_ids[0] if object_ids else "1"
+        split_col = max(1, grid_len // 2)
+        for idx in range(0, len(hybrid_cols), 2):
+            row = table.add_row()
+            left_col = hybrid_cols[idx]
+            right_col = hybrid_cols[idx + 1] if idx + 1 < len(hybrid_cols) else None
+            if right_col is None or grid_len < 2:
+                cls._merge_and_fill_credit_cell(row, 0, grid_len - 1, left_col, syllabus, obj_id)
+                continue
+            cls._merge_and_fill_credit_cell(row, 0, split_col - 1, left_col, syllabus, obj_id)
+            cls._merge_and_fill_credit_cell(row, split_col, grid_len - 1, right_col, syllabus, obj_id)
+
+    @classmethod
+    def _merge_and_fill_credit_cell(
+        cls,
+        row,
+        start_col: int,
+        end_col: int,
+        col: dict,
+        syllabus: Syllabus | None,
+        obj_id: str,
+    ) -> None:
+        cell = row.cells[start_col]
+        if end_col > start_col:
+            cell.merge(row.cells[end_col])
+        label = (col.get("column_label") or col.get("column_key") or "Tùy biến").strip()
+        value = cls._resolve_custom_value(col, syllabus, obj_id)
+        cell.text = ""
+        para = cell.paragraphs[0]
+        para.clear()
+        lbl_run = para.add_run(f"{label}: ")
+        lbl_run.bold = True
+        para.add_run(str(value))
     @staticmethod
     def _detect_schedule_group_key(table) -> str:
         prev = table._element.getprevious()
@@ -253,14 +330,17 @@ class TableManager:
         if not table or not table.rows:
             return []
         credit_cols = ["credit_total", "number_theory", "number_practice", "hour_self_study"]
+        active_custom = custom_columns
+        if code == "credit":
+            active_custom, _ = TableManager._split_credit_custom_columns(custom_columns)
         keys = []
         for idx in range(len(table.rows[0].cells)):
             if code == "credit" and idx < len(credit_cols):
                 keys.append(credit_cols[idx])
             else:
                 custom_idx = idx - len(credit_cols) if code == "credit" else idx
-                if custom_columns and 0 <= custom_idx < len(custom_columns):
-                    keys.append(custom_columns[custom_idx].get("column_key") or str(idx))
+                if active_custom and 0 <= custom_idx < len(active_custom):
+                    keys.append(active_custom[custom_idx].get("column_key") or str(idx))
                 else:
                     keys.append(str(idx))
         return keys
@@ -495,32 +575,6 @@ class TableManager:
             "col_clo": ["cđr môn học", "clo"],
             "col_weight": ["tỷ lệ", "tỉ lệ", "weight", "%"],
         },
-        "teaching_schedule": {
-            "col_session": ["buổi", "session", "tuần", "week"],
-            "col_content": ["nội dung", "content"],
-            "col_clo": ["cđr môn học", "clo"],
-            "col_self_act": ["tự học (hđ)", "tự học", "self-study"],
-            "col_self_hrs": ["tự học (giờ)"],
-            "col_ftf_act": ["trực tiếp (hđ)", "trực tiếp", "ftf"],
-            "col_ftf_hrs": ["trực tiếp (giờ)"],
-            "col_online_act": ["trực tuyến (hđ)", "trực tuyến", "online"],
-            "col_online_hrs": ["trực tuyến (giờ)"],
-            "col_assessment": ["bài đánh giá", "đánh giá", "student assessment", "assessment"],
-            "col_material": ["tài liệu", "học liệu", "textbook", "material"],
-        },
-        "teaching_sessions": {
-            "col_session": ["buổi", "session", "tuần", "week"],
-            "col_content": ["nội dung", "content"],
-            "col_clo": ["cđr môn học", "clo"],
-            "col_self_act": ["tự học (hđ)", "tự học", "self-study"],
-            "col_self_hrs": ["tự học (giờ)"],
-            "col_ftf_act": ["trực tiếp (hđ)", "trực tiếp", "ftf"],
-            "col_ftf_hrs": ["trực tiếp (giờ)"],
-            "col_online_act": ["trực tuyến (hđ)", "trực tuyến", "online"],
-            "col_online_hrs": ["trực tuyến (giờ)"],
-            "col_assessment": ["bài đánh giá", "đánh giá", "student assessment", "assessment"],
-            "col_material": ["tài liệu", "học liệu", "textbook", "material"],
-        },
     }
 
     TABLE_COLUMN_KEY_MAP = {
@@ -569,32 +623,6 @@ class TableManager:
             "col_time": 2,
             "col_clo": 3,
             "col_weight": 4,
-        },
-        "teaching_schedule": {
-            "col_session": 0,
-            "col_content": 1,
-            "col_clo": 2,
-            "col_self_act": 3,
-            "col_self_hrs": 4,
-            "col_ftf_act": 5,
-            "col_ftf_hrs": 6,
-            "col_online_act": 7,
-            "col_online_hrs": 8,
-            "col_assessment": 9,
-            "col_material": 10,
-        },
-        "teaching_sessions": {
-            "col_session": 0,
-            "col_content": 1,
-            "col_clo": 2,
-            "col_self_act": 3,
-            "col_self_hrs": 4,
-            "col_ftf_act": 5,
-            "col_ftf_hrs": 6,
-            "col_online_act": 7,
-            "col_online_hrs": 8,
-            "col_assessment": 9,
-            "col_material": 10,
         },
     }
 

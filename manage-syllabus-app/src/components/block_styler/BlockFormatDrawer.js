@@ -16,6 +16,7 @@ import {
   UNSUPPORTED_CUSTOM_COLUMN,
   buildScheduleDefaultColumns,
   buildScheduleDefaultWidthFormula,
+  splitCreditCustomColumns,
 } from "./constants";
 import StyleControls from "./StyleControls";
 import CustomColumnSection from "./CustomColumnSection";
@@ -254,10 +255,14 @@ export const BlockFormatDrawer = ({
     [defaultCols, tableLabelOverrides, tableCustomCols]
   );
 
-  const effectiveTableCols = useMemo(
-    () => (tableCode === "lecturer_info" ? baseCols : [...baseCols, ...tableCustomCols.map((c) => c.column_label || "Cột mới")]),
-    [tableCode, baseCols, tableCustomCols]
-  );
+  const effectiveTableCols = useMemo(() => {
+    if (tableCode === "lecturer_info") return baseCols;
+    const horizontalCustomCols =
+      tableCode === "credit"
+        ? splitCreditCustomColumns(tableCustomCols).gridCols
+        : tableCustomCols;
+    return [...baseCols, ...horizontalCustomCols.map((c) => c.column_label || "Cột mới")];
+  }, [tableCode, baseCols, tableCustomCols]);
 
   const handleUpdateCustomColumnLabel = (colKeyOrId, newLabel) => {
     setDraftCustomColumns((prev) =>

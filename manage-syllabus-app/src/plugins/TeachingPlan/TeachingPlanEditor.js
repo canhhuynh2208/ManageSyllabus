@@ -4,17 +4,12 @@ import {PlusOutlined, DeleteOutlined} from "@ant-design/icons";
 import TeachingActivityService from "../../services/teachingActivityService";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
 import {WarningAlert} from "../../components/common";
+import {DEFAULT_SCHEDULE_ACTIVITIES} from "../../components/block_styler/constants";
 
 const {TextArea} = Input;
 const {Panel} = Collapse;
 const EMPTY_ARRAY = [];
 const EMPTY_OBJECT = {};
-
-const DEFAULT_ACTIVITY_TYPES = [
-  {id: 1, name: "Hoạt động trên lớp (Offline)"},
-  {id: 2, name: "Hoạt động trực tuyến (Online)"},
-  {id: 3, name: "Tự học (Self-study)"},
-];
 
 const COLOR_PALETTE = [
   "text-blue-600",
@@ -225,7 +220,7 @@ const SessionContent = ({
   cloOptions,
   assessmentOptions,
   materialOptions,
-  activityTypes = DEFAULT_ACTIVITY_TYPES,
+  activityTypes = DEFAULT_SCHEDULE_ACTIVITIES,
   readOnly = false,
   onChange,
 }) => {
@@ -244,7 +239,7 @@ const SessionContent = ({
     (c) => c.table_code === "teaching_schedule" && c.is_active !== false,
   );
   const effectiveActivityTypes =
-    activityTypes.length > 0 ? activityTypes : DEFAULT_ACTIVITY_TYPES;
+    activityTypes.length > 0 ? activityTypes : DEFAULT_SCHEDULE_ACTIVITIES;
 
   const handleActivityChange = (activityName, field, val) => {
     const nextActs = upsertActivityList(
@@ -539,7 +534,7 @@ const TeachingPlanEditor = ({item, readOnly = false}) => {
     () =>
       Array.isArray(storeActivityTypes) && storeActivityTypes.length > 0
         ? storeActivityTypes
-        : DEFAULT_ACTIVITY_TYPES,
+        : DEFAULT_SCHEDULE_ACTIVITIES,
     [storeActivityTypes],
   );
 

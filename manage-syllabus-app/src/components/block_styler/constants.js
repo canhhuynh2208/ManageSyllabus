@@ -1,52 +1,3 @@
-export const TABLE_DEFAULT_COLUMNS = {
-  lecturer_info: ["Khoa/Bộ môn", "Giảng viên", "Email", "Phòng làm việc"],
-  credit: ["Tổng số/Total", "Lý thuyết/Theory", "Thực hành/Practice", "Số giờ tự học/Self-study"],
-  requirement_subject: ["STT/No.", "Môn học điều kiện/Requirements", "Mã môn học/Code"],
-  objective_outcomes: ["Mục tiêu/Objective", "Mô tả/Content", "CĐR CTĐT (PLO)"],
-  objectives_and_outcomes: ["Mục tiêu/Objective", "Mô tả/Content", "CĐR CTĐT (PLO)"],
-  course_learning_outcomes: ["Mục tiêu (CO)", "CĐR môn học (CLO)", "Nội dung/Content"],
-  assessment_method: [
-    "Thành phần đánh giá/Type of assessment",
-    "Bài đánh giá/Assessment methods",
-    "Thời điểm/Assessment time",
-    "CĐR môn học/CLOs",
-    "Tỷ lệ %/Weight %",
-  ],
-  assessment_methods: [
-    "Thành phần đánh giá/Type of assessment",
-    "Bài đánh giá/Assessment methods",
-    "Thời điểm/Assessment time",
-    "CĐR môn học/CLOs",
-    "Tỷ lệ %/Weight %",
-  ],
-  teaching_schedule: [
-    "Tuần/buổi học/Week Section",
-    "Nội dung/Content",
-    "CĐR môn học/CLOs",
-    "Hoạt động (Tự học)",
-    "Số giờ (Tự học)",
-    "Hoạt động (Trực tiếp)",
-    "Số giờ (Trực tiếp)",
-    "Hoạt động (Trực tuyến)",
-    "Số giờ (Trực tuyến)",
-    "Bài đánh giá/Student assessment",
-    "Tài liệu chính và tài liệu tham khảo/Textbooks and materials",
-  ],
-  teaching_sessions: [
-    "Tuần/buổi học/Week Section",
-    "Nội dung/Content",
-    "CĐR môn học/CLOs",
-    "Hoạt động (Tự học)",
-    "Số giờ (Tự học)",
-    "Hoạt động (Trực tiếp)",
-    "Số giờ (Trực tiếp)",
-    "Hoạt động (Trực tuyến)",
-    "Số giờ (Trực tuyến)",
-    "Bài đánh giá/Student assessment",
-    "Tài liệu chính và tài liệu tham khảo/Textbooks and materials",
-  ],
-};
-
 const OBJECTIVE_OUTCOMES_COLUMNS = [
   { key: "col_objective", defaultLabel: "Mục tiêu/Objective" },
   { key: "col_content", defaultLabel: "Mô tả/Content" },
@@ -67,6 +18,25 @@ export const DEFAULT_SCHEDULE_ACTIVITIES = [
   { id: 2, name: "Hoạt động trực tuyến (Online)" },
 ];
 
+export const NUMERIC_CUSTOM_COLUMN_TYPES = new Set(["int", "decimal", "float", "number"]);
+
+export const splitCreditCustomColumns = (customCols = []) => {
+  if (!Array.isArray(customCols) || customCols.length < 2) {
+    return { gridCols: Array.isArray(customCols) ? customCols : [], hybridCols: [] };
+  }
+  const gridCols = [];
+  const hybridCols = [];
+  customCols.forEach((col) => {
+    const colType = String(col?.column_type || "text").trim().toLowerCase();
+    if (NUMERIC_CUSTOM_COLUMN_TYPES.has(colType)) {
+      gridCols.push(col);
+      return;
+    }
+    hybridCols.push(col);
+  });
+  return { gridCols, hybridCols };
+};
+
 export const classifyScheduleActivity = (name = "") => {
   const norm = String(name || "").trim().toLowerCase();
   if (norm.includes("tự học") || norm.includes("self")) return "self_study";
@@ -80,12 +50,6 @@ export const classifyScheduleActivity = (name = "") => {
     return "offline";
   }
   return "";
-};
-
-const ACTIVITY_SHORT_LABELS = {
-  self_study: "Tự học",
-  offline: "Trực tiếp",
-  online: "Trực tuyến",
 };
 
 const ACTIVITY_STANDARD_KEYS = {
@@ -114,7 +78,7 @@ export const buildScheduleDefaultColumns = (activityTypes) => {
     const [actKey, hrsKey] = useStd
       ? ACTIVITY_STANDARD_KEYS[cat]
       : [`col_act_${suffix}`, `col_hrs_${suffix}`];
-    const shortLabel = act?.name || (useStd ? ACTIVITY_SHORT_LABELS[cat] : `HĐ ${idx + 1}`);
+    const shortLabel = act?.name || `HĐ ${idx + 1}`;
     cols.push({ key: actKey, defaultLabel: `Hoạt động (${shortLabel})` });
     cols.push({ key: hrsKey, defaultLabel: `Số giờ (${shortLabel})` });
   });
@@ -142,6 +106,25 @@ export const buildScheduleDefaultWidthFormula = (activityTypes) => {
 };
 
 const TEACHING_SCHEDULE_COLUMNS = buildScheduleDefaultColumns(DEFAULT_SCHEDULE_ACTIVITIES);
+const TEACHING_SCHEDULE_DEFAULT_LABELS = TEACHING_SCHEDULE_COLUMNS.map((c) => c.defaultLabel);
+const OBJECTIVE_OUTCOMES_DEFAULT_LABELS = OBJECTIVE_OUTCOMES_COLUMNS.map((c) => c.defaultLabel);
+const ASSESSMENT_METHOD_DEFAULT_LABELS = ASSESSMENT_METHOD_COLUMNS.map((c) => c.defaultLabel);
+const DEFAULT_SCHEDULE_WIDTH_FORMULA = buildScheduleDefaultWidthFormula(
+  DEFAULT_SCHEDULE_ACTIVITIES,
+);
+
+export const TABLE_DEFAULT_COLUMNS = {
+  lecturer_info: ["Khoa/Bộ môn", "Giảng viên", "Email", "Phòng làm việc"],
+  credit: ["Tổng số/Total", "Lý thuyết/Theory", "Thực hành/Practice", "Số giờ tự học/Self-study"],
+  requirement_subject: ["STT/No.", "Môn học điều kiện/Requirements", "Mã môn học/Code"],
+  objective_outcomes: OBJECTIVE_OUTCOMES_DEFAULT_LABELS,
+  objectives_and_outcomes: OBJECTIVE_OUTCOMES_DEFAULT_LABELS,
+  course_learning_outcomes: ["Mục tiêu (CO)", "CĐR môn học (CLO)", "Nội dung/Content"],
+  assessment_method: ASSESSMENT_METHOD_DEFAULT_LABELS,
+  assessment_methods: ASSESSMENT_METHOD_DEFAULT_LABELS,
+  teaching_schedule: TEACHING_SCHEDULE_DEFAULT_LABELS,
+  teaching_sessions: TEACHING_SCHEDULE_DEFAULT_LABELS,
+};
 
 export const DEFAULT_COLUMN_LABELS = {
   lecturer_info: [
@@ -233,8 +216,8 @@ export const DEFAULT_COLUMN_WIDTH_FORMULAS = {
   course_learning_outcomes: "2 2.5 7.5",
   assessment_method: "2.9 3 2.6 2.3 1.2",
   assessment_methods: "2.9 3 2.6 2.3 1.2",
-  teaching_schedule: "0.85 2.6 0.9 1.8 0.65 2 0.65 1.8 0.65 1.3 1.3",
-  teaching_sessions: "0.85 2.6 0.9 1.8 0.65 2 0.65 1.8 0.65 1.3 1.3",
+  teaching_schedule: DEFAULT_SCHEDULE_WIDTH_FORMULA,
+  teaching_sessions: DEFAULT_SCHEDULE_WIDTH_FORMULA,
   learning_material: "1 6 3 2",
 };
 

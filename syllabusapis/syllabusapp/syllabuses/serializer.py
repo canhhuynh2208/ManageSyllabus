@@ -1358,6 +1358,51 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
             return None
         return int(item_id) if item_id else None
 
+    def _normalize_sub_snapshot(self, sub_data):
+        sub_type = sub_data.get('type') or ''
+        base = (
+            self._clean_id(sub_data.get('id')),
+            sub_data.get('name') or '',
+            sub_type,
+            sub_data.get('code') or '',
+            sub_data.get('position'),
+        )
+        if sub_type == 'text':
+            return base + (
+                sub_data.get('display_mode') or 'input',
+                sub_data.get('place_holder') or '',
+            )
+        if sub_type == 'table':
+            return base + (sub_data.get('table_schema') or None,)
+        if sub_type == 'selection':
+            return base + (sub_data.get('attribute_group_id'),)
+        return base
+
+    def _normalize_main_snapshot(self, mains_list):
+        normalized = []
+        for main_data in mains_list or []:
+            subs = [self._normalize_sub_snapshot(s) for s in main_data.get('sub_sections', [])]
+            normalized.append((
+                self._clean_id(main_data.get('id')),
+                main_data.get('name') or '',
+                main_data.get('code') or '',
+                main_data.get('position'),
+                tuple(subs),
+            ))
+        return tuple(normalized)
+
+    def _has_template_changes(self, instance, validated_data, main_sections_data):
+        for attr, value in validated_data.items():
+            if getattr(instance, attr, None) != value:
+                return True
+        if main_sections_data is None:
+            return False
+        current_mains = TemplateMainSectionSerializer(
+            instance.main_sections.order_by('position', 'id'),
+            many=True,
+        ).data
+        return self._normalize_main_snapshot(current_mains) != self._normalize_main_snapshot(main_sections_data)
+
     def _upsert_sub_section(self, main_sec, sub_data, existing_subs):
         sub_id = self._clean_id(sub_data.pop('id', None))
         sub_type = sub_data.get('type')
@@ -1382,6 +1427,9 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def update(self, instance, validated_data):
         main_sections_data = validated_data.pop('main_sections', None)
+        if not self._has_template_changes(instance, validated_data, main_sections_data):
+            return instance
+
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
 

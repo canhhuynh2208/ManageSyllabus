@@ -29,6 +29,31 @@ import { DEFAULT_BLOCK_LAYOUT } from "./template_builder/constants";
 import useTemplateSections from "./template_builder/hooks/useTemplateSections";
 import useTemplateDocxPreview from "./template_builder/hooks/useTemplateDocxPreview";
 
+const normalizeSubForSnapshot = (sub) => ({
+  id: sub?.id ?? null,
+  name: sub?.name || "",
+  type: sub?.type || "",
+  code: sub?.code || "",
+  position: sub?.position ?? null,
+  display_mode: sub?.display_mode ?? null,
+  place_holder: sub?.place_holder ?? null,
+  table_schema: sub?.table_schema ?? null,
+  attribute_group_id: sub?.attribute_group_id ?? null,
+});
+
+const buildTemplateSnapshot = (meta, sectionList) =>
+  JSON.stringify({
+    name: meta?.name || "",
+    version: meta?.version || "",
+    main_sections: (sectionList || []).map((sec) => ({
+      id: sec?.id ?? null,
+      name: sec?.name || "",
+      code: sec?.code || "",
+      position: sec?.position ?? null,
+      sub_sections: (sec?.sub_sections || []).map(normalizeSubForSnapshot),
+    })),
+  });
+
 const TemplateBuilder = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -36,6 +61,7 @@ const TemplateBuilder = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [syncStatus, setSyncStatus] = useState("synced");
+  const [savedSnapshot, setSavedSnapshot] = useState("");
 
   const [templateMeta, setTemplateMeta] = useState({ name: "", version: "", is_active: false });
   const [sections, setSections] = useState([]);
@@ -73,15 +99,18 @@ const TemplateBuilder = () => {
         authApis().get(endpoints["attribute-groups"]),
       ]);
 
-      setTemplateMeta({
+      const loadedMeta = {
         name: tplRes.data?.name || "",
         version: tplRes.data?.version || "",
         is_active: tplRes.data?.is_active || false,
-      });
+      };
+      setTemplateMeta(loadedMeta);
 
       const rawSections = Array.isArray(tplRes.data?.main_sections) ? tplRes.data.main_sections : [];
       const sortedSections = [...rawSections].sort((a, b) => (a.position || 0) - (b.position || 0));
       setSections(sortedSections);
+      setSavedSnapshot(buildTemplateSnapshot(loadedMeta, sortedSections));
+      setSyncStatus("synced");
 
       if (styleData?.block_layout) {
         setBlockLayout({ ...DEFAULT_BLOCK_LAYOUT, ...styleData.block_layout });
@@ -115,8 +144,25 @@ const TemplateBuilder = () => {
     return map;
   }, [blocks]);
 
+  const currentSnapshot = useMemo(
+    () => buildTemplateSnapshot(templateMeta, sections),
+    [templateMeta, sections],
+  );
+
+  const hasUnsavedChanges = useMemo(
+    () => Boolean(savedSnapshot) && currentSnapshot !== savedSnapshot,
+    [currentSnapshot, savedSnapshot],
+  );
+
+  const effectiveSyncStatus =
+    syncStatus === "syncing" || syncStatus === "error"
+      ? syncStatus
+      : hasUnsavedChanges
+        ? "unsaved"
+        : "synced";
+
   const saveSectionsToServer = async (nextSections, customMeta = null) => {
-    if (!id) return;
+    if (!id) return false;
     try {
       setSyncStatus("syncing");
       const meta = customMeta || templateMeta;
@@ -125,20 +171,27 @@ const TemplateBuilder = () => {
         version: meta.version,
         main_sections: nextSections,
       });
-      setSyncStatus("synced");
 
+      let savedSections = nextSections;
       if (res?.data?.main_sections && Array.isArray(res.data.main_sections)) {
-        const sorted = [...res.data.main_sections].sort((a, b) => (a.position || 0) - (b.position || 0));
-        setSections(sorted);
+        savedSections = [...res.data.main_sections].sort(
+          (a, b) => (a.position || 0) - (b.position || 0),
+        );
+        setSections(savedSections);
       }
+
+      setSavedSnapshot(buildTemplateSnapshot(meta, savedSections));
+      setSyncStatus("synced");
 
       const refreshedBlocks = await BlockService.getBlocks(id);
       if (Array.isArray(refreshedBlocks)) {
         setBlocks(refreshedBlocks);
       }
+      return true;
     } catch {
       setSyncStatus("error");
       message.error("Lỗi khi lưu cấu trúc đề cương mẫu!");
+      return false;
     }
   };
 
@@ -306,9 +359,14 @@ const TemplateBuilder = () => {
   };
 
   const handleSaveManual = async () => {
+    if (!hasUnsavedChanges && syncStatus !== "error") {
+      message.info("Không có thay đổi nào cần lưu.");
+      return;
+    }
     try {
       setActionLoading(true);
-      await saveSectionsToServer(sections);
+      const saved = await saveSectionsToServer(sections);
+      if (!saved) return;
       if (id && blockLayout) {
         await TemplateStyleService.saveDraftStyle(id, blockLayout);
       }
@@ -347,7 +405,8 @@ const TemplateBuilder = () => {
         version={templateMeta.version}
         publishedAt={publishedAt}
         isActive={templateMeta.is_active}
-        syncStatus={syncStatus}
+        syncStatus={effectiveSyncStatus}
+        hasUnsavedChanges={hasUnsavedChanges}
         actionLoading={actionLoading}
         canRollback={canRollback}
         previewUrl={previewUrl}

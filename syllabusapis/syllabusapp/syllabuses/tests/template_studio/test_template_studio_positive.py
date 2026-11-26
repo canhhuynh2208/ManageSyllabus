@@ -1469,4 +1469,113 @@ class TemplateBlockSyncServiceTestCase(TestCase):
         self.assertEqual(len(schema.get("rows", [])), 1)
         self.assertEqual(schema["rows"][0]["rowTitle"], "Hàng mẫu 1")
 
+    def test_shell_renderer_clears_stray_header_and_adds_page_number_footer(self):
+        doc = Document()
+        sec0 = doc.sections[0]
+        sec0.different_first_page_header_footer = True
+        sec0.header.is_linked_to_previous = False
+        sec0.header.paragraphs[0].text = "2"
+
+        renderer = ShellDocxRenderer()
+        with patch.object(renderer, "_load_shell_doc", return_value=doc):
+            rendered_io = renderer.render(template=self.template, syllabus=None)
+
+        out_doc = Document(rendered_io)
+        total_secs = len(out_doc.sections)
+        self.assertGreaterEqual(total_secs, 1)
+        for idx, sec in enumerate(out_doc.sections, start=1):
+            self.assertFalse(sec.different_first_page_header_footer)
+            header_texts = [p.text.strip() for p in sec.header.paragraphs if p.text.strip()]
+            self.assertEqual(header_texts, [])
+            self.assertFalse(sec.footer.is_linked_to_previous)
+            footer_xml = sec.footer._element.xml
+            self.assertIn("Trang ", footer_xml)
+            self.assertIn("PAGE", footer_xml)
+            self.assertIn("NUMPAGES", footer_xml)
+            footer_text = "".join(p.text for p in sec.footer.paragraphs)
+            self.assertIn(f"Trang {idx} / {total_secs}", footer_text)
+
+        settings_xml = out_doc.settings.element.xml
+        self.assertIn("updateFields", settings_xml)
+
+
+class TemplateSyncGuardTestCase(TestCase):
+    """Kiểm tra chặn sync khi PUT /templates/{id}/ không thay đổi dữ liệu."""
+
+    def setUp(self):
+        from syllabuses.models import Faculty, Credit, Subject, TemplateMainSection, TemplateTextSubSection
+
+        self.api_client = APIClient()
+        self.admin_user = User.objects.create_superuser(
+            username="admin_sync_guard",
+            email="sync_guard@test.com",
+            password="test_password",
+        )
+        self.template = TemplateSyllabus.objects.create(
+            name="Template Guard Sync",
+            version="v1.0",
+            is_active=True,
+        )
+        self.main_sec = TemplateMainSection.objects.create(
+            template=self.template,
+            code="MAIN_01",
+            name="I. Thông tin chung",
+            position=1,
+        )
+        TemplateTextSubSection.objects.create(
+            main_section=self.main_sec,
+            code="SUB_01",
+            name="1. Mô tả",
+            type="text",
+            position=1,
+            display_mode="input",
+            place_holder="1. Mô tả",
+        )
+        faculty = Faculty.objects.create(name="Khoa Guard Sync")
+        lec_user = User.objects.create_user(username="u_nosync", password="123")
+        lecturer = Lecturer.objects.create(user=lec_user, faculty=faculty)
+        credit = Credit.objects.create(number_theory=2, number_practice=1, hour_self_study=60)
+        subject = Subject.objects.create(name="Môn Guard Sync", code="NOSYNC01", credit=credit)
+        self.syllabus = Syllabus.objects.create(
+            name="Đề cương Guard Sync",
+            template=self.template,
+            subject=subject,
+            faculty=faculty,
+            lecturer=lecturer,
+            revision=1,
+        )
+
+    def test_update_template_unchanged_skips_sync_and_revision(self):
+        self.api_client.force_authenticate(user=self.admin_user)
+        tpl_res = self.api_client.get(f"/templates/{self.template.id}/")
+        self.assertEqual(tpl_res.status_code, status.HTTP_200_OK)
+        payload = {
+            "name": tpl_res.data["name"],
+            "version": tpl_res.data["version"],
+            "main_sections": tpl_res.data["main_sections"],
+        }
+        with patch("services.synchronize_service.TemplateSyncService.sync") as mock_sync:
+            res = self.api_client.put(f"/templates/{self.template.id}/", payload, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        mock_sync.assert_not_called()
+        self.syllabus.refresh_from_db()
+        self.assertEqual(self.syllabus.revision, 1)
+
+    def test_update_template_changed_triggers_sync(self):
+        self.api_client.force_authenticate(user=self.admin_user)
+        tpl_res = self.api_client.get(f"/templates/{self.template.id}/")
+        self.assertEqual(tpl_res.status_code, status.HTTP_200_OK)
+        changed_mains = list(tpl_res.data["main_sections"])
+        changed_mains[0] = {**changed_mains[0], "name": "Tên Phần Lớn Mới"}
+        payload = {
+            "name": tpl_res.data["name"],
+            "version": tpl_res.data["version"],
+            "main_sections": changed_mains,
+        }
+        with patch("services.synchronize_service.TemplateSyncService.sync") as mock_sync:
+            res = self.api_client.put(f"/templates/{self.template.id}/", payload, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        mock_sync.assert_called_once_with(self.template)
+
+
 

@@ -72,15 +72,15 @@ class StyleManager:
         return effective
 
     @staticmethod
-    def _format_cell(cell, style: dict) -> None:
+    def _format_cell(cell, style: dict, preserve_run_bold: bool = False) -> None:
         if not cell or not style:
             return
-            
+
         cell_style = dict(style)
-        
+
         cell_style["space_before_pt"] = 0
         cell_style["space_after_pt"] = 0
-        
+
         if not cell_style.get("line_spacing"):
             cell_style["line_spacing"] = 1.15
 
@@ -96,7 +96,8 @@ class StyleManager:
         for para in cell.paragraphs:
             _apply_paragraph_style(para._p, cell_style)
             for run in para.runs:
-                _apply_run_style(run._r, cell_style)
+                run_style = dict(cell_style, bold=True) if (preserve_run_bold and run.bold) else cell_style
+                _apply_run_style(run._r, run_style)
 
     @staticmethod
     def _is_matrix_table(table) -> bool:
@@ -183,7 +184,14 @@ class StyleManager:
 
     @classmethod
     def _format_cell_at(
-        cls, cell, base: dict, col_style: dict | None, align: str | None, is_header: bool, is_kv_key: bool
+        cls,
+        cell,
+        base: dict,
+        col_style: dict | None,
+        align: str | None,
+        is_header: bool,
+        is_kv_key: bool,
+        preserve_run_bold: bool = False,
     ) -> None:
         effective = cls._get_effective_cell_style(base, col_style)
         if align:
@@ -192,7 +200,7 @@ class StyleManager:
             effective = dict(effective, vertical_alignment="center")
         if is_kv_key:
             effective = dict(effective, bold=True)
-        cls._format_cell(cell, effective)
+        cls._format_cell(cell, effective, preserve_run_bold=preserve_run_bold)
 
     @staticmethod
     def _detect_schedule_header_count(table) -> int:
@@ -257,7 +265,13 @@ class StyleManager:
                     cell_alignments, row_idx, col_idx, last_row_idx, is_sched, header_cnt
                 )
                 cls._format_cell_at(
-                    cell, base, col_style, align, is_header, is_kv and col_idx == 0
+                    cell,
+                    base,
+                    col_style,
+                    align,
+                    is_header,
+                    is_kv and col_idx == 0,
+                    preserve_run_bold=(table_code == "credit" and row_idx >= 2),
                 )
 
     @classmethod

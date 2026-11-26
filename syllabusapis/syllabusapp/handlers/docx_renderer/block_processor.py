@@ -200,6 +200,7 @@ class BlockProcessor:
         StyleManager._render_heading(doc, heading_text, named_styles, title_style)
 
         paras_before, tables_before = len(doc.paragraphs), len(doc.tables)
+        sub_section["_para_start_idx"] = paras_before
         for renderer in SubRendererFactory.get_renderers(sub_section):
             renderer.render(doc, sub_section, data_context)
 
@@ -270,6 +271,9 @@ class BlockProcessor:
         resolved_code: str,
         custom_columns: list[dict] | None = None,
     ) -> int:
+        if resolved_code == "credit":
+            grid_cols, _ = TableManager._split_credit_custom_columns(custom_columns)
+            return 4 + len(grid_cols)
         extra = len(custom_columns or [])
         if resolved_code in {"teaching_schedule", "teaching_sessions"}:
             acts = (block.config or {}).get("activity_types")

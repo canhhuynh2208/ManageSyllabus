@@ -2,6 +2,36 @@ import { useState, useRef } from "react";
 import { message } from "antd";
 import TemplateStyleService from "../../../../services/templateStyleService";
 
+const syncRenderedPageNumbers = (container) => {
+  if (!container) return;
+  const pages = container.querySelectorAll("section.docx-preview");
+  const totalPages = pages.length;
+  if (totalPages === 0) return;
+
+  pages.forEach((sec, idx) => {
+    const footer = sec.querySelector("footer");
+    if (!footer) return;
+    const walker = document.createTreeWalker(footer, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    let current = walker.nextNode();
+    while (current) {
+      if (current.nodeValue && current.nodeValue.trim()) {
+        textNodes.push(current);
+      }
+      current = walker.nextNode();
+    }
+    const pageNumText = String(idx + 1);
+    const totalText = String(totalPages);
+    const slashIdx = textNodes.findIndex((n) => n.nodeValue.includes("/"));
+    if (slashIdx > 0 && textNodes[slashIdx - 1]) {
+      textNodes[slashIdx - 1].nodeValue = pageNumText;
+    }
+    if (slashIdx >= 0 && textNodes[slashIdx + 1]) {
+      textNodes[slashIdx + 1].nodeValue = totalText;
+    }
+  });
+};
+
 export const useTemplateDocxPreview = (id, blocks, blockLayout, setActionLoading) => {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [hasDocxRendered, setHasDocxRendered] = useState(false);
@@ -58,11 +88,13 @@ export const useTemplateDocxPreview = (id, blocks, blockLayout, setActionLoading
           renderHeaders: true,
           renderFooters: true,
         });
+        syncRenderedPageNumbers(container);
         setHasDocxRendered(true);
       }
       message.success("Render xem trước DOCX thành công!");
-    } catch {
-      message.error("Lỗi khi render bản xem trước DOCX.");
+    } catch (err) {
+      const errMsg = err?.response?.data?.error || err?.message || "Lỗi khi render bản xem trước DOCX.";
+      message.error(errMsg);
     } finally {
       setActionLoading(false);
     }

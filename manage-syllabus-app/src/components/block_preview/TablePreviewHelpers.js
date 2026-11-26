@@ -1,8 +1,14 @@
 export const getMatrixCellWidth = (ci) => (ci === 0 ? "54px" : "56px");
 
-export const getCellWidth = (customPercentages, isKeyValue, isMatrix, ci) => {
+export const getCellWidth = (customPercentages, isKeyValue, isMatrix, ci, colspan = 1) => {
   if (isMatrix) return getMatrixCellWidth(ci);
-  if (customPercentages) return `${customPercentages[ci].toFixed(1)}%`;
+  if (customPercentages) {
+    const span = Math.max(1, colspan || 1);
+    if (span === 1) return `${customPercentages[ci].toFixed(1)}%`;
+    const slice = customPercentages.slice(ci, ci + span);
+    const total = slice.reduce((acc, w) => acc + (w || 0), 0);
+    return total > 0 ? `${total.toFixed(1)}%` : undefined;
+  }
   if (isKeyValue) return ci === 0 ? "35%" : "65%";
   return undefined;
 };

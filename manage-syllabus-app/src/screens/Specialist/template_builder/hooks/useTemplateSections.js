@@ -76,6 +76,8 @@ export const useTemplateSections = (
   };
 
   const handleUpdateSectionName = (sectionId, newName) => {
+    const existing = sections.find((s) => s.id === sectionId);
+    if (!existing || existing.name === newName) return;
     const nextSections = sections.map((s) =>
       s.id === sectionId ? { ...s, name: newName } : s,
     );
@@ -106,6 +108,9 @@ export const useTemplateSections = (
   };
 
   const handleUpdateSubName = (sectionId, subId, newName) => {
+    const targetSec = sections.find((sec) => sec.id === sectionId);
+    const targetSub = (targetSec?.sub_sections || []).find((sub) => sub.id === subId);
+    if (!targetSub || targetSub.name === newName) return;
     const nextSections = sections.map((sec) => {
       if (sec.id !== sectionId) return sec;
       const updatedSubs = (sec.sub_sections || []).map((sub) => {
@@ -119,6 +124,7 @@ export const useTemplateSections = (
   };
 
   const handleUpdateTemplateName = (newName) => {
+    if ((templateMeta?.name || "") === (newName || "")) return;
     const updatedMeta = { ...templateMeta, name: newName };
     setTemplateMeta(updatedMeta);
     markDirty();

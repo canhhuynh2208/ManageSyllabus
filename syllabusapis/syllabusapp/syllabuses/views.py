@@ -1092,16 +1092,22 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
         return updated
 
+    @staticmethod
+    def _resolve_preview_syllabus(template, syllabus_id):
+        if syllabus_id:
+            return Syllabus.objects.filter(id=syllabus_id).first()
+        return (
+            Syllabus.objects.filter(template=template, teaching_sessions__isnull=False).distinct().first()
+            or Syllabus.objects.filter(template=template).first()
+            or Syllabus.objects.filter(teaching_sessions__isnull=False).distinct().first()
+            or Syllabus.objects.first()
+        )
+
     @action(detail=True, methods=['post'], url_path='preview')
     def preview_template(self, request, pk=None):
         """API Render Template thành bản Preview DOCX."""
         template = self.get_object()
-        syllabus_id = request.data.get('syllabus_id')
-        syllabus = None
-        if syllabus_id:
-            syllabus = Syllabus.objects.filter(id=syllabus_id).first()
-        if not syllabus:
-            syllabus = Syllabus.objects.filter(template=template).first() or Syllabus.objects.first()
+        syllabus = self._resolve_preview_syllabus(template, request.data.get('syllabus_id'))
 
         block_layout = dict(request.data.get('block_layout') or template.block_layout or {})
         if 'header_footer' in request.data:
@@ -1115,9 +1121,11 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
                 block_layout_override=block_layout,
             )
 
-            temp_filename = f"previews/preview_{template.id}_{int(time.time())}.docx"
+            temp_filename = f"previews/preview_template_{template.id}.docx"
+            if default_storage.exists(temp_filename):
+                default_storage.delete(temp_filename)
             saved_path = default_storage.save(temp_filename, ContentFile(rendered_io.read()))
-            file_url = request.build_absolute_uri(default_storage.url(saved_path))
+            file_url = f"{request.build_absolute_uri(default_storage.url(saved_path))}?t={int(time.time())}"
 
             return Response({
                 "preview_url": file_url,

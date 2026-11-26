@@ -397,7 +397,7 @@ export const InteractiveTableCell = ({
       : undefined;
 
   const style = getInteractiveCellStyle({
-    width: getCellWidth(customPercentages, isKeyValue, isMatrix, effectiveCi),
+    width: getCellWidth(customPercentages, isKeyValue, isMatrix, effectiveCi, cell.colspan || 1),
     minWidth: getCellMinWidth(
       isMatrix,
       Boolean(customPercentages || isKeyValue || isMatrix || isLegend),
