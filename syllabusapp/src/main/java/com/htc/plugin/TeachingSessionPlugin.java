@@ -39,11 +39,11 @@ public class TeachingSessionPlugin implements ReferencePlugin {
     /**
      * Lấy mã tham chiếu của plugin kế hoạch giảng dạy.
      *
-     * @return chuỗi mã {@code "teaching_schedule"}
+     * @return chuỗi mã {@code "teaching_sessions"}
      */
     @Override
     public String getReferenceCode() {
-        return "teaching_schedule";
+        return "teaching_sessions";
     }
 
     /**

@@ -375,7 +375,7 @@ class ReferenceSubSectionSerializer(BaseSubSectionSerializer):
 
     class Meta(BaseSubSectionSerializer.Meta):
         model = ReferenceSubSection
-        fields = BaseSubSectionSerializer.Meta.fields + ['reference_code', 'reference_data']
+        fields = BaseSubSectionSerializer.Meta.fields + ['reference_data']
 
     def get_reference_data(self, obj):
         syllabus = obj.main_section.syllabus
@@ -392,6 +392,16 @@ class ReferenceSubSectionSerializer(BaseSubSectionSerializer):
             'learning_material': (SyllabusLearningMaterialSerializer, syllabus.syllabuslearningmaterial_set.all(),
                                   True),
             'assessment_method': (AssessmentSerializer, syllabus.assessments.all(), True),
+            'teaching_sessions': (
+                TeachingSessionSerializer,
+                syllabus.teaching_sessions.select_related('schedule_group').prefetch_related(
+                    'activities',
+                    'course_learning_outcomes',
+                    'assessments__type_assessment',
+                    'learning_materials',
+                ).all(),
+                True,
+            ),
             'teaching_schedule': (
                 TeachingSessionSerializer,
                 syllabus.teaching_sessions.select_related('schedule_group').prefetch_related(

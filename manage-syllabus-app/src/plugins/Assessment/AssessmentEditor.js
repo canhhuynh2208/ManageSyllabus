@@ -260,9 +260,7 @@ const AssessmentEditor = ({item, basePath}) => {
 
   const rawCloData = useSyllabusStore((state) => {
     const targetBlock = Object.values(state.localBlocks).find(
-      (b) =>
-        b.data?.reference_code === "course_learning_outcomes" ||
-        b.data?.code === "course_learning_outcomes",
+      (b) => b.data?.code === "course_learning_outcomes",
     );
     return targetBlock?.data?.reference_data || EMPTY_ARRAY;
   });

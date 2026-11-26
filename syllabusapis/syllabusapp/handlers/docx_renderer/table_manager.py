@@ -14,7 +14,7 @@ PRINTABLE_LANDSCAPE_TABLE_WIDTH = Inches(10.10)
 COMPACT_COL_THRESHOLD = 12
 ULTRA_COMPACT_COL_THRESHOLD = 14
 NESTED_TABLES = {"course_learning_outcomes", "assessment_method"}
-APPEND_ALL_TABLES = {"teaching_schedule"}
+APPEND_ALL_TABLES = {"teaching_sessions", "teaching_schedule"}
 CREDIT_NUMERIC_COLUMN_TYPES = {"int", "decimal", "float", "number"}
 
 

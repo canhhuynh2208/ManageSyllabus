@@ -19,6 +19,7 @@ REFERENCE_CLASS_MAP = {
     "clo_plo_matrix": "CLOPLOMatrixSubRenderer",
     "learning_material": "MaterialSubRenderer",
     "assessment_method": "AssessmentSubRenderer",
+    "teaching_sessions": "ScheduleSubRenderer",
     "teaching_schedule": "ScheduleSubRenderer",
 }
 

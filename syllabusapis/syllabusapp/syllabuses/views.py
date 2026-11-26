@@ -759,6 +759,9 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
             )
         cleaned_buffer, report = DocxCleanerService.clean(file_bytes)
 
+        old_file_name = template.file.name if template.file else None
+        old_clean_name = template.file_clean.name if template.file_clean else None
+
         template.file.save(uploaded_file.name, ContentFile(file_bytes), save=False)
         template.file_clean.save(
             uploaded_file.name,
@@ -767,10 +770,28 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         )
         template.save()
 
+        self._delete_orphaned_template_file(old_file_name, template.file.name, template.id)
+        self._delete_orphaned_template_file(old_clean_name, template.file_clean.name, template.id)
+
         return Response({
             'message': 'Upload và làm sạch thành công.',
             'clean_report': report.summary(),
         }, status=status.HTTP_200_OK)
+
+    @staticmethod
+    def _delete_orphaned_template_file(old_name: str | None, new_name: str | None, template_id: int) -> None:
+        if not old_name or old_name == new_name:
+            return
+        in_use = TemplateSyllabus.objects.exclude(id=template_id).filter(
+            Q(file=old_name) | Q(file_clean=old_name)
+        ).exists()
+        if in_use:
+            return
+        try:
+            if default_storage.exists(old_name):
+                default_storage.delete(old_name)
+        except Exception:
+            logger.exception("Failed to delete replaced template file")
 
     @action(detail=True, methods=['get', 'patch'], url_path='style-config')
     def style_config(self, request, pk=None):
@@ -928,13 +949,29 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         if logo_file.size > 5 * 1024 * 1024:
             return Response({'error': 'File quá lớn (max 5MB).'}, status=status.HTTP_400_BAD_REQUEST)
 
+        old_hf = (template.block_layout or {}).get('header_footer', {})
+        old_logo_url = old_hf.get('header', {}).get('logo_url') or old_hf.get('logo_url')
+
         filename = f"logo_{template.id}_{int(time.time())}{ext}"
         relative_path = os.path.join('templates', 'logos', filename)
         saved_path = default_storage.save(relative_path, logo_file)
         logo_url = f"/media/{saved_path.replace(os.sep, '/')}"
 
         self._update_template_logo(template, logo_url)
+        if old_logo_url and old_logo_url != logo_url:
+            self._delete_logo_by_url(old_logo_url)
         return Response({'logo_url': logo_url}, status=status.HTTP_200_OK)
+
+    @staticmethod
+    def _delete_logo_by_url(logo_url: str) -> None:
+        try:
+            rel = logo_url.lstrip('/')
+            if rel.startswith('media/'):
+                rel = rel[6:]
+            if rel and default_storage.exists(rel):
+                default_storage.delete(rel)
+        except Exception:
+            logger.exception("Failed to delete logo file")
 
     @action(detail=True, methods=['delete'], url_path='delete-logo')
     def delete_logo(self, request, pk=None):

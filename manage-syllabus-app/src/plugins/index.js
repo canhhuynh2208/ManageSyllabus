@@ -3,11 +3,11 @@ import SelectionEditor from "./Selection/SelectionEditor";
 import CreditEditor from "./Credit/CreditEditor";
 import LecturerInfoEditor from "./LecturerInfo/LecturerInfoEditor";
 import RequirementSubjectEditor from "./RequirementSubject/RequirementSubjectEditor";
-import ObjectiveOutcomeEditor from "./ObjectiveOutcome/ObjectiveOutcomeEditor";
+import CourseObjectiveEditor from "./CourseObjective/CourseObjectiveEditor";
 import CourseLearningOutcomeEditor from "./CourseLearningOutcome/CourseLearningOutcomeEditor";
 import AssessmentEditor from "./Assessment/AssessmentEditor";
 import LearningMaterialEditor from "./LearningMaterial/LearningMaterialEditor";
-import TeachingPlanEditor from "./TeachingPlan/TeachingPlanEditor";
+import TeachingSessionEditor from "./TeachingSession/TeachingSessionEditor";
 import TableEditor from "./Table/TableEditor";
 
 export const TextPlugin = {
@@ -40,9 +40,9 @@ export const RequirementSubjectPlugin = {
   Editor: RequirementSubjectEditor,
 };
 
-export const ObjectiveOutcomePlugin = {
+export const CourseObjectivePlugin = {
   code: "objective_outcomes",
-  Editor: ObjectiveOutcomeEditor,
+  Editor: CourseObjectiveEditor,
 };
 
 export const CourseLearningOutcomePlugin = {
@@ -60,7 +60,7 @@ export const LearningMaterialPlugin = {
   Editor: LearningMaterialEditor,
 };
 
-export const TeachingPlanPlugin = {
-  code: "teaching_schedule",
-  Editor: TeachingPlanEditor,
+export const TeachingSessionPlugin = {
+  code: "teaching_sessions",
+  Editor: TeachingSessionEditor,
 };

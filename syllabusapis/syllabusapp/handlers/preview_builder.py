@@ -96,7 +96,7 @@ DEFAULT_PREVIEW_CONTEXT = {
             ],
         },
     ],
-    "teaching_schedule": [
+    "teaching_sessions": [
         {
             "session_no": 1,
             "content": "Chương 1. Tổng quan mẫu thiết kế\n1.1. Tổng quan\n1.2. Các loại mẫu thiết kế của GoF\n1.3. Cấu trúc mẫu thiết kế\n1.4. Các nguyên lý thiết kế",

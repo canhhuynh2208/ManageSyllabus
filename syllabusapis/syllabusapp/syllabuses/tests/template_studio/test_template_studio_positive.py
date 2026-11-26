@@ -1098,6 +1098,124 @@ class TemplateLogoUploadTestCase(TestCase):
             self.template.block_layout["header_footer"]["header"]["logo_url"]
         )
 
+    def test_upload_logo_overwrites_old_logo(self):
+        from django.core.files.base import ContentFile
+        from django.core.files.storage import default_storage
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        old_rel = f"templates/logos/old_logo_{self.template.id}.png"
+        default_storage.save(old_rel, ContentFile(b"old"))
+        self.template.block_layout = {
+            "header_footer": {"header": {"logo_url": f"/media/{old_rel}"}}
+        }
+        self.template.save(update_fields=["block_layout"])
+
+        png_bytes = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+            b"\x08\x06\x00\x00\x00\x1f\x15c4\x00\x00\x00\rIDATx\x9cc`\x00\x00"
+            b"\x00\x02\x00\x01H\xaf\xa4q\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        file = SimpleUploadedFile("new_logo.png", png_bytes, content_type="image/png")
+        res = self.client.post(self.url, {"logo": file}, format="multipart")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertFalse(default_storage.exists(old_rel))
+
+    def test_upload_docx_overwrites_old_files(self):
+        from django.core.files.storage import default_storage
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from docx import Document
+
+        buf = io.BytesIO()
+        doc = Document()
+        doc.add_paragraph("Template sample")
+        doc.save(buf)
+        docx_bytes = buf.getvalue()
+
+        upload_url = f"/templates/{self.template.id}/upload-docx/"
+        res1 = self.client.post(
+            upload_url,
+            {"file": SimpleUploadedFile("sample.docx", docx_bytes, content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+            format="multipart",
+        )
+        self.assertEqual(res1.status_code, status.HTTP_200_OK)
+        self.template.refresh_from_db()
+        old_raw = self.template.file.name
+        old_clean = self.template.file_clean.name
+
+        res2 = self.client.post(
+            upload_url,
+            {"file": SimpleUploadedFile("sample_v2.docx", docx_bytes, content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+            format="multipart",
+        )
+        self.assertEqual(res2.status_code, status.HTTP_200_OK)
+        self.template.refresh_from_db()
+        self.assertNotEqual(self.template.file.name, old_raw)
+        self.assertFalse(default_storage.exists(old_raw))
+        self.assertFalse(default_storage.exists(old_clean))
+
+    def test_clone_template_preserves_all_section_types_and_custom_items(self):
+        from syllabuses.models import (
+            AttributeGroup,
+            CustomColumn,
+            TemplateBlock,
+            TemplateMainSection,
+            TemplateSelectionSubSection,
+            TemplateTableSubSection,
+            TemplateTextSubSection,
+        )
+
+        attr_group = AttributeGroup.objects.create(name="Ngôn ngữ giảng dạy")
+        ms = TemplateMainSection.objects.create(
+            template=self.template, name="Phần chung", code="general", position=1
+        )
+        TemplateTextSubSection.objects.create(
+            main_section=ms, name="Tên môn học", code="subject_name_vi", type="text", position=1, place_holder="Nhập tên"
+        )
+        TemplateTextSubSection.objects.create(
+            main_section=ms, name="Ghi chú tự thêm", code="CUSTOM_TEXT_999", type="text", position=2, place_holder="Tùy biến"
+        )
+        TemplateSelectionSubSection.objects.create(
+            main_section=ms, name="Ngôn ngữ", code="language", type="selection", position=3, attribute_group_id=attr_group.id
+        )
+        TemplateTableSubSection.objects.create(
+            main_section=ms,
+            name="Bảng tự custom",
+            code="CUSTOM_TABLE_999",
+            type="table",
+            position=4,
+            table_schema={"columns": [{"field": "c_1", "headerName": "Cột 1"}], "rows": []},
+        )
+        TemplateSubSection.objects.create(
+            main_section=ms, name="Tín chỉ", code="credit", type="reference", position=5
+        )
+        CustomColumn.objects.create(
+            template=self.template, table_code="teaching_schedule", column_label="Ghi chú GV", default_value="-"
+        )
+        from services.template_block_sync_service import TemplateBlockSyncService
+        TemplateBlockSyncService.sync_blocks_for_template(self.template)
+
+        res = self.client.post(
+            f"/templates/{self.template.id}/clone/",
+            {"new_name": "Template Cloned Full", "new_version": "v2.0"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        cloned_id = res.data["id"]
+
+        cloned_subs = TemplateSubSection.objects.filter(main_section__template_id=cloned_id)
+        self.assertEqual(
+            set(cloned_subs.values_list("code", "type")),
+            {
+                ("subject_name_vi", "text"),
+                ("CUSTOM_TEXT_999", "text"),
+                ("language", "selection"),
+                ("CUSTOM_TABLE_999", "table"),
+                ("credit", "reference"),
+            },
+        )
+        self.assertEqual(TemplateBlock.objects.filter(template_id=cloned_id, is_active=True).count(), 5)
+        self.assertEqual(CustomColumn.objects.filter(template_id=cloned_id, is_active=True).count(), 1)
+
 
 
 class BulkSpacingTestCase(TestCase):

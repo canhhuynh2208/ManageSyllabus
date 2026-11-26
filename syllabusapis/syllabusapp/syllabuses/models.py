@@ -455,7 +455,7 @@ class SelectionSubSection(SubSection):
     selected_values = models.ManyToManyField(AttributeValue, through='SubSectionAttributeValue')
 
 class ReferenceSubSection(SubSection):
-    reference_code = models.CharField(max_length=50)
+    pass
 
 class TableSubSection(SubSection):
     data = models.JSONField()

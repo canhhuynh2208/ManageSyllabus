@@ -29,27 +29,15 @@ public class ReferenceSubSectionStrategy implements CustomSubSectionStrategy {
 
     @Override
     public void cloneData(Long oldSubId, SyllabusesSubsection savedNewSub) {
-        SyllabusesReferencesubsection oldRef = refRepo.findById(oldSubId).orElse(null);
         SyllabusesReferencesubsection newRef = new SyllabusesReferencesubsection();
-
         newRef.setSubsectionPtrId(savedNewSub.getId());
-
-        if (oldRef != null && oldRef.getReferenceCode() != null) {
-            newRef.setReferenceCode(oldRef.getReferenceCode());
-        } else {
-            newRef.setReferenceCode(savedNewSub.getCode());
-        }
-
         refRepo.save(newRef);
     }
 
     @Override
     public void initNewData(Long templateSubId, SyllabusesSubsection newSub) {
         SyllabusesReferencesubsection newRef = new SyllabusesReferencesubsection();
-
         newRef.setSubsectionPtrId(newSub.getId());
-        newRef.setReferenceCode(newSub.getCode());
-
         refRepo.save(newRef);
     }
 

@@ -261,22 +261,22 @@ class TestBuildDataContext(TestCase):
         from handlers.data_mapper import _build_data_context
         ctx = _build_data_context(self.sample_json)
 
-        self.assertEqual(ctx.get("TEN_MON_HOC"), "Cấu trúc dữ liệu và giải thuật")
+        self.assertEqual(ctx.get("SUBJECT_NAME_VI"), "Cấu trúc dữ liệu và giải thuật")
         self.assertEqual(ctx.get("SUBJECT_CODE"), "CSE101")
         self.assertEqual(ctx.get("ENGLISH_TITLE"), "Data Structures and Algorithms - test")
-        self.assertEqual(ctx.get("MO_TA_MON_HOC"), "Môn học cung cấp kiến thức nền tảng về tổ chức dữ liệu..")
+        self.assertEqual(ctx.get("COURSE_DETAIL"), "Môn học cung cấp kiến thức nền tảng về tổ chức dữ liệu..")
 
     def test_build_data_context_flattens_credits_and_lecturer(self):
         from handlers.data_mapper import _build_data_context
         ctx = _build_data_context(self.sample_json)
 
-        self.assertEqual(ctx.get("SO_TIN_CHI"), "6")
+        self.assertEqual(ctx.get("CREDIT_TOTAL"), "6")
         self.assertEqual(ctx.get("CREDIT_THEORY"), "4")
         self.assertEqual(ctx.get("CREDIT_PRACTICE"), "2")
         self.assertEqual(ctx.get("CREDIT_SELF_STUDY"), "100")
-        self.assertEqual(ctx.get("GIANG_VIEN"), "Thị Trần")
-        self.assertEqual(ctx.get("EMAIL"), "lecturer_201@ou.edu.vn")
-        self.assertEqual(ctx.get("KHOA_BO_MON"), "Công nghệ")
+        self.assertEqual(ctx.get("LECTURER_NAME"), "Thị Trần")
+        self.assertEqual(ctx.get("LECTURER_EMAIL"), "lecturer_201@ou.edu.vn")
+        self.assertEqual(ctx.get("FACULTY"), "Công nghệ")
 
     def test_render_populates_template_fields_with_json(self):
         from docx import Document

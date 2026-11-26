@@ -7,60 +7,27 @@ Tuân thủ nghiêm ngặt nguyên tắc Clean Code & Guard Clauses.
 """
 
 def _extract_text_sub(sub: dict, context: dict) -> None:
-    """Trích xuất SubSection dạng Text."""
+    """Trích xuất SubSection dạng Text theo chuẩn key duy nhất CODE_UPPER."""
     if sub.get("type") != "text":
         return
 
     code = (sub.get("code") or "").strip().lower()
-    content = sub.get("content") or ""
-    context[code.upper()] = content
-
-    if code == "subject_name_vi":
-        context["TEN_MON_HOC"] = content
-        context["SUBJECT_NAME_VI"] = content
-        context["TEN_MON_HOC_VI"] = content
+    if not code:
         return
-
-    if code == "english_title":
-        context["TEN_TIENG_ANH"] = content
-        context["ENGLISH_TITLE"] = content
-        context["COURSE_TITLE_EN"] = content
-        return
-
-    if code == "subject_code":
-        context["MA_MON_HOC"] = content
-        context["SUBJECT_CODE"] = content
-        context["COURSE_CODE"] = content
-        return
-
-    if code == "course_detail":
-        context["MO_TA_MON_HOC"] = content
-        context["COURSE_DETAIL"] = content
-        context["COURSE_DESCRIPTION"] = content
+    context[code.upper()] = sub.get("content") or ""
 
 def _extract_selection_sub(sub: dict, context: dict) -> None:
-    """Trích xuất SubSection dạng Selection."""
+    """Trích xuất SubSection dạng Selection theo chuẩn key duy nhất CODE_UPPER."""
     if sub.get("type") != "selection":
         return
 
     code = (sub.get("code") or "").strip().lower()
+    if not code:
+        return
     selected = sub.get("selected_values") or []
     names = [s.get("name_value", "").strip() for s in selected if s.get("name_value")]
-    text_val = ", ".join(names)
-
-    context[code.upper()] = text_val
+    context[code.upper()] = ", ".join(names)
     context[f"{code.upper()}_LIST"] = names
-
-    if code == "teaching_methods":
-        context["PHUONG_THUC_GIANG_DAY"] = text_val
-        return
-
-    if code == "language":
-        context["NGON_NGU_GIANG_DAY"] = text_val
-        return
-
-    if code == "knowledge_components":
-        context["THANH_PHAN_KIEN_THUC"] = text_val
 
 def _extract_credit_sub(ref_data, context: dict) -> None:
     """Trích xuất thông tin Tín chỉ."""
@@ -72,8 +39,6 @@ def _extract_credit_sub(ref_data, context: dict) -> None:
     self_h = int(ref_data.get("hour_self_study") or 0)
     total = th + pr
 
-    context["SO_TIN_CHI"] = str(total)
-    context["CREDITS"] = str(total)
     context["CREDIT_TOTAL"] = str(total)
     context["CREDIT_THEORY"] = str(th)
     context["CREDIT_PRACTICE"] = str(pr)
@@ -94,13 +59,9 @@ def _extract_lecturer_sub(ref_data, context: dict) -> None:
     room = (ref_data.get("room") or "").strip()
     faculty = (ref_data.get("faculty") or "").strip()
 
-    context["GIANG_VIEN"] = full_name
     context["LECTURER_NAME"] = full_name
-    context["EMAIL"] = email
     context["LECTURER_EMAIL"] = email
-    context["PHONG_LAM_VIEC"] = room
     context["LECTURER_ROOM"] = room
-    context["KHOA_BO_MON"] = faculty
     context["FACULTY"] = faculty
 
 def _extract_requirement_sub(ref_data, context: dict) -> None:
@@ -118,7 +79,6 @@ def _extract_requirement_sub(ref_data, context: dict) -> None:
             "type": type_name,
         })
 
-    context["MON_HOC_DIEU_KIEN"] = req_list
     context["REQUIREMENTS"] = req_list
 
 def _extract_objectives_sub(ref_data, context: dict) -> None:
@@ -137,7 +97,6 @@ def _extract_objectives_sub(ref_data, context: dict) -> None:
             "plos": ", ".join(plo_names),
         })
 
-    context["MUC_TIEU_MON_HOC"] = obj_list
     context["COURSE_OBJECTIVES"] = obj_list
 
 def _extract_clos_sub(ref_data, context: dict) -> None:
@@ -158,7 +117,6 @@ def _extract_clos_sub(ref_data, context: dict) -> None:
             })
             clo_counter += 1
 
-    context["CHUAN_DAU_RA"] = clo_list
     context["CLOS"] = clo_list
 
 def _extract_materials_sub(ref_data, context: dict) -> None:
@@ -175,7 +133,6 @@ def _extract_materials_sub(ref_data, context: dict) -> None:
             "type": type_name,
         })
 
-    context["HOC_LIEU"] = mat_list
     context["LEARNING_MATERIALS"] = mat_list
 
 def _extract_assessments_sub(ref_data, context: dict) -> None:
@@ -196,7 +153,6 @@ def _extract_assessments_sub(ref_data, context: dict) -> None:
                 "weight": weight,
             })
 
-    context["DANH_GIA_MON_HOC"] = ass_list
     context["ASSESSMENTS"] = ass_list
 
 def _format_schedule_clos(clos) -> str:
@@ -289,7 +245,7 @@ def _extract_schedule_sub(ref_data, context: dict) -> None:
             "session_activities": item.get("session_activities", []),
         })
 
-    context["KE_HOACH_GIANG_DAY"] = sched_list
+    context["TEACHING_SESSIONS"] = sched_list
     context["TEACHING_SCHEDULE"] = sched_list
 
 def _extract_reference_sub(sub: dict, context: dict) -> None:
@@ -310,6 +266,7 @@ def _extract_reference_sub(sub: dict, context: dict) -> None:
         "course_learning_outcomes": _extract_clos_sub,
         "learning_material": _extract_materials_sub,
         "assessment_method": _extract_assessments_sub,
+        "teaching_sessions": _extract_schedule_sub,
         "teaching_schedule": _extract_schedule_sub,
     }
     extractor = extractors.get(code)

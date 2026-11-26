@@ -11,11 +11,18 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 from pathlib import Path
+import atexit
 import os
+import shutil
+import sys
+import tempfile
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+if "test" in sys.argv:
+    MEDIA_ROOT = Path(tempfile.mkdtemp(prefix="managesyllabus_test_media_"))
+    atexit.register(shutil.rmtree, MEDIA_ROOT, ignore_errors=True)
 SECRET_KEY = 'django-insecure-xip=nlds614968_x=o4yy4i&w9zjkp*7)knb^67ux_td=3-1rh'
 
 DEBUG = True

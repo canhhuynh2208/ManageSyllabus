@@ -207,14 +207,17 @@ class ReferenceRenderer(BaseSubSectionRenderer):
         handlers = {
             'credit': self._render_credit,
             'director': self._render_lecturer,
+            'lecturer_info': self._render_lecturer,
             'requirement_subject': self._render_requirement_subject,
             'learning_material': self._render_learning_material,
+            'objective_outcomes': self._render_objective_outcomes,
             'objectives_and_outcomes': self._render_objective_outcomes,
             'course_learning_outcomes': self._render_course_learning_outcomes,
             'assessment_method': self._render_assessment_method,
+            'teaching_sessions': self._render_teaching_schedule,
             'teaching_schedule': self._render_teaching_schedule
         }
-        handler = handlers.get(ref_sub.reference_code)
+        handler = handlers.get(ref_sub.code)
         if handler:
             handler(data, parent_paragraph)
 

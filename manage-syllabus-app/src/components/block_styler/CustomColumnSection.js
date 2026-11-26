@@ -23,7 +23,7 @@ const CustomColumnItem = ({
       : (TABLE_DEFAULT_COLUMNS[tableCode] || []).length;
   const colNumber = resolvedBaseCount + index + 1;
   const colTitle =
-    tableCode === "teaching_schedule"
+    tableCode === "teaching_sessions" || tableCode === "teaching_schedule"
       ? `Cột (${colNumber}): ${col.column_label}`
       : col.column_label;
 
@@ -100,6 +100,8 @@ export const CustomColumnSection = ({
   onDeleteColumn,
 }) => {
   if (!supportsCustomColumn) return null;
+  const isScheduleTable =
+    tableCode === "teaching_sessions" || tableCode === "teaching_schedule";
 
   return (
     <div>
@@ -116,7 +118,7 @@ export const CustomColumnSection = ({
         </Button>
       </div>
 
-      {tableCode === "teaching_schedule" && (
+      {isScheduleTable && (
         <WarningAlert
           className="mb-3"
           message="Khổ A4 Ngang (Landscape)"
@@ -124,7 +126,7 @@ export const CustomColumnSection = ({
         />
       )}
 
-      {tableCode === "teaching_schedule" && draftCustomColumns.length < 10 && (
+      {isScheduleTable && draftCustomColumns.length < 10 && (
         <div className="mb-3">
           <span className="text-[11px] text-gray-500 font-medium block mb-1.5">
             Gợi ý thêm nhanh:

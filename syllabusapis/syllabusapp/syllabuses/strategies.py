@@ -236,15 +236,17 @@ class ReferenceStrategy(SubSectionStrategy):
         if hasattr(sub_instance, 'referencesubsection'):
             ref_data = sub_data.get('reference_data')
             if ref_data is not None:
-                ref_code = sub_instance.referencesubsection.reference_code
+                ref_code = sub_instance.code
 
                 strategy_map = {
                     'credit': serializer_instance._update_credit,
                     'requirement_subject': serializer_instance._update_requirement_subjects,
+                    'objective_outcomes': serializer_instance._update_objective_outcomes,
                     'objectives_and_outcomes': serializer_instance._update_objective_outcomes,
                     'course_learning_outcomes': serializer_instance._update_course_learning_outcomes,
                     'learning_material': serializer_instance._update_learning_material,
                     'assessment_method': serializer_instance._update_assessment,
+                    'teaching_sessions': serializer_instance._update_teaching_schedule,
                     'teaching_schedule': serializer_instance._update_teaching_schedule
                 }
 
@@ -255,12 +257,9 @@ class ReferenceStrategy(SubSectionStrategy):
                 sub_instance.referencesubsection.save()
 
     def init_syllabus_sub_section(self, tpl_sub, main_sec):
-        ref_code = tpl_sub.templatereferencesubsection.reference_code if hasattr(tpl_sub,
-                                                                                 'templatereferencesubsection') else ''
         return ReferenceSubSection.objects.create(
             main_section=main_sec, code=tpl_sub.code, type=tpl_sub.type,
             name=tpl_sub.name, position=tpl_sub.position,
-            reference_code=ref_code
         )
 
 

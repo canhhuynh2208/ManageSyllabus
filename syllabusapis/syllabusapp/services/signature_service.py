@@ -211,6 +211,10 @@ class SignatureService:
         signer_title = title or cls._resolve_signer_title(lecturer, role, syllabus)
         signer_name = cls._format_signer_name(user)
 
+        existing = SyllabusSignature.objects.filter(syllabus=syllabus, role=role).first()
+        old_image_name = existing.signature_image.name if existing and existing.signature_image else None
+        old_storage = existing.signature_image.storage if existing and existing.signature_image else None
+
         sig, _ = SyllabusSignature.objects.update_or_create(
             syllabus=syllabus,
             role=role,
@@ -223,8 +227,24 @@ class SignatureService:
                 "is_active": True,
             },
         )
+        cls._cleanup_replaced_signature_file(
+            old_storage, old_image_name, sig.signature_image.name if sig.signature_image else None
+        )
         cls._advance_syllabus_status(syllabus, role, user)
         return sig, ""
+
+    @staticmethod
+    def _cleanup_replaced_signature_file(storage, old_name: str | None, new_name: str | None) -> None:
+        if not storage or not old_name or old_name == new_name:
+            return
+        if Lecturer.objects.filter(signature_image=old_name).exists():
+            return
+        if SyllabusSignature.objects.filter(signature_image=old_name).exists():
+            return
+        try:
+            storage.delete(old_name)
+        except Exception:
+            pass
 
     @classmethod
     def _resolve_signature_image(cls, user, image_raw):

@@ -799,4 +799,31 @@ class HeaderFooterSignatureIntegrationTestCase(TestCase):
         self.assertIsNotNone(img_path)
         self.assertEqual(img_path, sig.signature_image.path)
 
+    def test_resign_cleans_up_replaced_signature_file_and_isolates_media_root(self):
+        from django.conf import settings
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from services.signature_service import SignatureService
+        from syllabuses.models import SyllabusSignature
+
+        real_media = settings.BASE_DIR / "media"
+        self.assertNotEqual(os.path.normpath(str(settings.MEDIA_ROOT)), os.path.normpath(str(real_media)))
+
+        first_img = SimpleUploadedFile("first_sig.png", b"\x89PNG\r\n\x1a\nfirst", content_type="image/png")
+        second_img = SimpleUploadedFile("second_sig.png", b"\x89PNG\r\n\x1a\nsecond", content_type="image/png")
+        with patch.object(SignatureService, "can_sign", return_value=(True, "")):
+            sig1, err1 = SignatureService.sign_syllabus(
+                self.u_gv, self.syllabus, SyllabusSignature.SignatureRole.LECTURER, image_raw=first_img
+            )
+            self.assertEqual(err1, "")
+            first_path = sig1.signature_image.path
+            self.assertTrue(os.path.exists(first_path))
+
+            sig2, err2 = SignatureService.sign_syllabus(
+                self.u_gv, self.syllabus, SyllabusSignature.SignatureRole.LECTURER, image_raw=second_img
+            )
+            self.assertEqual(err2, "")
+            self.assertTrue(os.path.exists(sig2.signature_image.path))
+            self.assertFalse(os.path.exists(first_path))
+
+
 
