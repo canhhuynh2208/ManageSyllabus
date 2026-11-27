@@ -59,7 +59,7 @@ from syllabuses.paginators import UserPaginator, SyllabusPagination, FacultyPagi
 from syllabuses.serializer import UserSerializer, UserDetailSerializer, SyllabusSerializer, FacultySerializer, \
     SubjectSerializer, SyllabusDetailSerializer, AttributeGroupListSerializer, TypeRequirementSerializer, \
     ProgrammeLearningOutcomeSerializer, LearningMaterialSerializer, ScheduleGroupSerializer, \
-    MajorSerializer, TrainingProgramSerializer, SyllabusSimpleSerializer, LecturerBasicSerializer, \
+    MajorSerializer, TrainingProgramSerializer, SyllabusBasicSerializer, LecturerBasicSerializer, \
     TemplateSyllabusSerializer, TemplateSyllabusBasicSerializer, \
     TemplateBlockSerializer, CustomColumnSerializer, CustomColumnValueSerializer
 from syllabuses.strategies import SUB_SECTION_STRATEGIES, DefaultStrategy
@@ -1603,10 +1603,10 @@ class TrainingProgramView(mixins.ListModelMixin,
         syllabuses = syllabuses.order_by('-created_date', '-id')
         page = self.paginate_queryset(syllabuses)
         if page is not None:
-            serializer = SyllabusSimpleSerializer(page, many=True)
+            serializer = SyllabusBasicSerializer(page, many=True)
             return self.get_paginated_response(serializer.data)
 
-        serializer = SyllabusSimpleSerializer(syllabuses, many=True)
+        serializer = SyllabusBasicSerializer(syllabuses, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
@@ -1649,8 +1649,8 @@ class AttributeGroupView(viewsets.ModelViewSet):
             return Response({'error': f'Giá trị "{val_name}" đã tồn tại trong nhóm.'}, status=status.HTTP_400_BAD_REQUEST)
 
         val = AttributeValue.objects.create(attribute_group=group, name_value=val_name)
-        from syllabuses.serializer import SimpleAttributeValueSerializer
-        return Response(SimpleAttributeValueSerializer(val).data, status=status.HTTP_201_CREATED)
+        from syllabuses.serializer import AttributeValueBasicSerializer
+        return Response(AttributeValueBasicSerializer(val).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['patch', 'delete'], url_path=r'values/(?P<val_id>\d+)')
     def manage_value(self, request, pk=None, val_id=None):
@@ -1668,8 +1668,8 @@ class AttributeGroupView(viewsets.ModelViewSet):
             return Response({'error': 'Tên giá trị không được để trống.'}, status=status.HTTP_400_BAD_REQUEST)
         val.name_value = new_name
         val.save(update_fields=['name_value'])
-        from syllabuses.serializer import SimpleAttributeValueSerializer
-        return Response(SimpleAttributeValueSerializer(val).data, status=status.HTTP_200_OK)
+        from syllabuses.serializer import AttributeValueBasicSerializer
+        return Response(AttributeValueBasicSerializer(val).data, status=status.HTTP_200_OK)
 
 class TypeRequirementView(viewsets.ViewSet, generics.ListAPIView):
     queryset = TypeRequirement.objects.all()

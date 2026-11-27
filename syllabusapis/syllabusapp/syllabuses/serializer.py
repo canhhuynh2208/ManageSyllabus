@@ -341,13 +341,13 @@ class AttributeValueSerializer(serializers.ModelSerializer):
         model = AttributeValue
         fields = ['id', 'name_value', 'attribute_group']
 
-class SimpleAttributeValueSerializer(serializers.ModelSerializer):
+class AttributeValueBasicSerializer(serializers.ModelSerializer):
     class Meta:
         model = AttributeValue
         fields = ['id', 'name_value']
 
 class AttributeGroupListSerializer(serializers.ModelSerializer):
-    attribute_values = SimpleAttributeValueSerializer(many=True, read_only=True)
+    attribute_values = AttributeValueBasicSerializer(many=True, read_only=True)
 
     class Meta:
         model = AttributeGroup
@@ -1120,19 +1120,19 @@ class ScheduleGroupSerializer(serializers.ModelSerializer):
         model = ScheduleGroup
         fields = ['id', 'name']
 
-class SlimCLOSerializer(serializers.ModelSerializer):
+class CourseLearningOutcomeBasicSerializer(serializers.ModelSerializer):
     class Meta:
         model = CourseLearningOutcome
         fields = ['id']
 
-class SlimAssessmentSerializer(serializers.ModelSerializer):
+class AssessmentBasicSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source='type_assessment.name', read_only=True)
 
     class Meta:
         model = Assessment
         fields = ['id', 'name']
 
-class SlimLearningMaterialSerializer(serializers.ModelSerializer):
+class LearningMaterialBasicSerializer(serializers.ModelSerializer):
     class Meta:
         model = LearningMaterial
         fields = ['id', 'name']
@@ -1144,9 +1144,9 @@ class TeachingSessionActivitySerializer(serializers.ModelSerializer):
 
 class TeachingSessionSerializer(serializers.ModelSerializer):
     schedule_group = ScheduleGroupSerializer(read_only=True)
-    course_learning_outcomes = SlimCLOSerializer(many=True, read_only=True)
-    assessments = SlimAssessmentSerializer(many=True, read_only=True)
-    learning_materials = SlimLearningMaterialSerializer(many=True, read_only=True)
+    course_learning_outcomes = CourseLearningOutcomeBasicSerializer(many=True, read_only=True)
+    assessments = AssessmentBasicSerializer(many=True, read_only=True)
+    learning_materials = LearningMaterialBasicSerializer(many=True, read_only=True)
     session_activities = TeachingSessionActivitySerializer(source='activities', many=True, read_only=True)
 
     class Meta:
@@ -1203,7 +1203,7 @@ class MajorSerializer(serializers.ModelSerializer):
 
         return Major.objects.create(faculty=faculty_instance, **validated_data)
 
-class SyllabusSimpleSerializer(serializers.ModelSerializer):
+class SyllabusBasicSerializer(serializers.ModelSerializer):
     subject_name = serializers.CharField(source='subject.name', read_only=True)
     subject_code = serializers.CharField(source='subject.code', read_only=True)
     lecturer_id = serializers.IntegerField()

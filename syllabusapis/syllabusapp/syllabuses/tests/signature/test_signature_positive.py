@@ -293,12 +293,12 @@ class DigitalSignatureTestCase(TestCase):
         self.assertIsNotNone(res_get.data.get("signature_url"))
         self.assertEqual(res_get.data.get("faculty_role"), "lecturer")
 
-    def test_syllabus_simple_serializer_approval_sync(self):
-        from syllabuses.serializer import SyllabusSimpleSerializer
+    def test_syllabus_basic_serializer_approval_sync(self):
+        from syllabuses.serializer import SyllabusBasicSerializer
         self.syllabus.status = "Approved"
         self.syllabus.approved_by = self.user_dean
         self.syllabus.save()
-        data = SyllabusSimpleSerializer(self.syllabus).data
+        data = SyllabusBasicSerializer(self.syllabus).data
         self.assertEqual(data["status"], "Approved")
         self.assertTrue(data["is_approved"])
         self.assertEqual(data["approved_by_name"], "Trương Hoàng Vinh")
