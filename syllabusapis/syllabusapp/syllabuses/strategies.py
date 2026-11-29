@@ -1,3 +1,5 @@
+import copy
+import json
 from rest_framework import serializers
 
 from syllabuses.models import TemplateSelectionSubSection, TemplateTableSubSection, TemplateTextSubSection, \
@@ -51,7 +53,7 @@ class DefaultStrategy(SubSectionStrategy):
 
 class TextStrategy(SubSectionStrategy):
     def upsert_template(self, main_sec, sub_data, existing_subs, sub_id):
-        display_mode = sub_data.pop('display_mode', None)
+        display_mode = sub_data.pop('display_mode', None) or 'textarea'
         place_holder = sub_data.pop('place_holder', None)
         base_data = self._get_base_data(sub_data)
         if sub_id and sub_id in existing_subs:
@@ -76,10 +78,10 @@ class TextStrategy(SubSectionStrategy):
             sub_instance.textsubsection.save()
 
     def clone(self, old_sub, new_main):
-        display_mode = ''
+        display_mode = 'textarea'
         place_holder = ''
         if hasattr(old_sub, 'templatetextsubsection'):
-            display_mode = old_sub.templatetextsubsection.display_mode
+            display_mode = old_sub.templatetextsubsection.display_mode or 'textarea'
             place_holder = old_sub.templatetextsubsection.place_holder
 
         return TemplateTextSubSection.objects.create(
@@ -90,8 +92,11 @@ class TextStrategy(SubSectionStrategy):
         )
 
     def init_syllabus_sub_section(self, tpl_sub, main_sec):
-        display_mode = tpl_sub.templatetextsubsection.display_mode if hasattr(tpl_sub, 'templatetextsubsection') else ''
-        place_holder = tpl_sub.templatetextsubsection.place_holder if hasattr(tpl_sub, 'templatetextsubsection') else ''
+        display_mode = 'textarea'
+        place_holder = ''
+        if hasattr(tpl_sub, 'templatetextsubsection'):
+            display_mode = tpl_sub.templatetextsubsection.display_mode or 'textarea'
+            place_holder = tpl_sub.templatetextsubsection.place_holder
         return TextSubSection.objects.create(
             main_section=main_sec, code=tpl_sub.code, type=tpl_sub.type,
             name=tpl_sub.name, position=tpl_sub.position,
@@ -135,14 +140,34 @@ class TableStrategy(SubSectionStrategy):
         )
 
     def init_syllabus_sub_section(self, tpl_sub, main_sec):
-        table_cols = []
-        if hasattr(tpl_sub, 'templatetablesubsection') and tpl_sub.templatetablesubsection.table_schema:
-            table_cols = tpl_sub.templatetablesubsection.table_schema.get("columns", [])
+        schema = self._get_template_schema(tpl_sub)
         return TableSubSection.objects.create(
-            main_section=main_sec, code=tpl_sub.code, type=tpl_sub.type,
-            name=tpl_sub.name, position=tpl_sub.position,
-            data={"columns": table_cols, "rows": []}
+            main_section=main_sec,
+            code=tpl_sub.code,
+            type=tpl_sub.type,
+            name=tpl_sub.name,
+            position=tpl_sub.position,
+            data=schema
         )
+
+    def _get_template_schema(self, tpl_sub):
+        raw_schema = None
+        if hasattr(tpl_sub, 'table_schema'):
+            raw_schema = tpl_sub.table_schema
+        elif hasattr(tpl_sub, 'templatetablesubsection'):
+            raw_schema = tpl_sub.templatetablesubsection.table_schema
+
+        if not raw_schema:
+            return {"columns": [], "rows": []}
+        if isinstance(raw_schema, str):
+            try:
+                raw_schema = json.loads(raw_schema)
+            except Exception:
+                return {"columns": [], "rows": []}
+        schema = copy.deepcopy(raw_schema) if isinstance(raw_schema, dict) else {}
+        schema.setdefault("columns", [])
+        schema.setdefault("rows", [])
+        return schema
 
 
 class SelectionStrategy(SubSectionStrategy):
@@ -214,29 +239,30 @@ class ReferenceStrategy(SubSectionStrategy):
         if hasattr(sub_instance, 'referencesubsection'):
             ref_data = sub_data.get('reference_data')
             if ref_data is not None:
-                ref_code = sub_instance.referencesubsection.reference_code
+                ref_code = sub_instance.code
 
                 strategy_map = {
                     'credit': serializer_instance._update_credit,
                     'requirement_subject': serializer_instance._update_requirement_subjects,
+                    'objective_outcomes': serializer_instance._update_objective_outcomes,
                     'objectives_and_outcomes': serializer_instance._update_objective_outcomes,
                     'course_learning_outcomes': serializer_instance._update_course_learning_outcomes,
                     'learning_material': serializer_instance._update_learning_material,
                     'assessment_method': serializer_instance._update_assessment,
+                    'teaching_sessions': serializer_instance._update_teaching_schedule,
                     'teaching_schedule': serializer_instance._update_teaching_schedule
                 }
 
                 update_func = strategy_map.get(ref_code)
                 if update_func:
                     update_func(syllabus_instance, ref_data)
+                sub_instance.referencesubsection.requires_update = False
+                sub_instance.referencesubsection.save()
 
     def init_syllabus_sub_section(self, tpl_sub, main_sec):
-        ref_code = tpl_sub.templatereferencesubsection.reference_code if hasattr(tpl_sub,
-                                                                                 'templatereferencesubsection') else ''
         return ReferenceSubSection.objects.create(
             main_section=main_sec, code=tpl_sub.code, type=tpl_sub.type,
             name=tpl_sub.name, position=tpl_sub.position,
-            reference_code=ref_code
         )
 
 

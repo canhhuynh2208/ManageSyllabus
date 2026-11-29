@@ -1,3 +1,5 @@
+import copy
+
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
@@ -6,11 +8,10 @@ from syllabuses.models import User, Lecturer, Faculty, Syllabus, Subject, SubSec
     SelectionSubSection, AttributeGroup, AttributeValue, ReferenceSubSection, Credit, RequirementSubject, \
     ProgrammeLearningOutcome, CourseObjective, CourseLearningOutcome, LearningMaterial, TypeRequirement, \
     TypeLearningMaterial, SyllabusLearningMaterial, CloPloAssociation, TypeAssessment, Assessment, Method, \
-    ScheduleGroup, TeachingSession, Major, TrainingProgram, TemplateSubSection, TemplateSyllabus, TemplateMainSection, \
-    TableSubSection, TemplateSelectionSubSection, TemplateTableSubSection, TemplateTextSubSection, \
-    TrainingProgramSyllabus
+    ScheduleGroup, TeachingSession, TeachingSessionActivity, Major, TrainingProgram, TemplateSubSection, TemplateSyllabus, TemplateMainSection, \
+    TableSubSection, TemplateTableSubSection, \
+    TrainingProgramSyllabus, TemplateBlock, CustomColumn, CustomColumnValue, SyllabusSignature
 from syllabuses.strategies import SUB_SECTION_STRATEGIES, DefaultStrategy
-
 
 class FacultySerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
@@ -22,35 +23,91 @@ class FacultySerializer(serializers.ModelSerializer):
             'name': {'validators': []}
         }
 
-
 class LecturerSerializer(serializers.ModelSerializer):
     faculty = FacultySerializer()
+    signature_image = serializers.SerializerMethodField()
 
     class Meta:
         model = Lecturer
-        fields = ['room', 'faculty']
+        fields = ['id', 'room', 'faculty', 'faculty_role', 'signature_image', 'is_leader']
 
+    def get_signature_image(self, obj):
+        if not obj or not obj.signature_image:
+            return None
+        request = self.context.get('request')
+        if request:
+            try:
+                return request.build_absolute_uri(obj.signature_image.url)
+            except Exception:
+                pass
+        return obj.signature_image.url
 
 class LecturerBasicSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source='user.id', read_only=True)
     first_name = serializers.CharField(source='user.first_name')
     last_name = serializers.CharField(source='user.last_name')
     faculty_name = serializers.CharField(source='faculty.name', read_only=True, default="Chưa có khoa")
+    has_signature = serializers.SerializerMethodField()
 
     class Meta:
         model = Lecturer
-        fields = ['id', 'first_name', 'last_name', 'room', 'faculty_name']
+        fields = ['id', 'first_name', 'last_name', 'room', 'faculty_name', 'has_signature']
 
+    def get_has_signature(self, obj):
+        return bool(getattr(obj, 'signature_image', None))
+
+class SyllabusSignatureSerializer(serializers.ModelSerializer):
+    signature_image = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SyllabusSignature
+        fields = [
+            'id', 'syllabus', 'signer', 'signer_name', 'signer_title', 'role',
+            'signature_image', 'status', 'signed_at', 'comments'
+        ]
+
+    def get_signature_image(self, obj):
+        if not obj or not obj.signature_image:
+            return None
+        request = self.context.get('request')
+        if request:
+            try:
+                return request.build_absolute_uri(obj.signature_image.url)
+            except Exception:
+                pass
+        return obj.signature_image.url
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'first_name', 'last_name', 'username', 'password', 'avatar', 'email', 'user_role']
+        fields = ['id', 'first_name', 'last_name', 'username', 'password', 'avatar', 'email', 'user_role', 'is_active']
         extra_kwargs = {
             'password': {
                 'write_only': True,
             }
         }
+
+    def validate_password(self, value):
+        from django.contrib.auth.password_validation import validate_password
+        validate_password(value)
+        return value
+
+    def validate_username(self, value):
+        import re
+        if not re.match(r'^[a-zA-Z0-9_]{3,30}$', value):
+            raise serializers.ValidationError("Tên đăng nhập chỉ được chứa chữ cái, chữ số và dấu gạch dưới (3-30 ký tự).")
+        return value
+
+    def validate_email(self, value):
+        if not value:
+            return value
+        clean_email = value.strip().lower()
+        query = User.objects.filter(email__iexact=clean_email)
+        if self.instance:
+            query = query.exclude(id=self.instance.id)
+        if query.exists():
+            raise serializers.ValidationError("Địa chỉ email này đã được sử dụng bởi một tài khoản khác.")
+        return clean_email
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -59,44 +116,86 @@ class UserSerializer(serializers.ModelSerializer):
         return data
 
     def create(self, validated_data):
-        user = User(**validated_data)
-        user.set_password(validated_data['password'])
-        user.user_role = User.UserRole.USER
-        user.save()
+        with transaction.atomic():
+            user = User(**validated_data)
+            user.set_password(validated_data['password'])
+            user.user_role = User.UserRole.USER
+            user.save()
 
-        Lecturer.objects.create(user=user)
-        return user
-
+            Lecturer.objects.create(user=user)
+            return user
 
 class UserDetailSerializer(UserSerializer):
     lecturer = LecturerSerializer(source='lecturer_profile', read_only=True)
 
-    room = serializers.CharField(write_only=True, required=False)
-    faculty = serializers.CharField(write_only=True, required=False)
+    room = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, allow_null=True
+    )
+    faculty = serializers.PrimaryKeyRelatedField(
+        queryset=Faculty.objects.all(),
+        write_only=True,
+        required=False,
+        allow_null=True
+    )
+    faculty_role = serializers.ChoiceField(
+        choices=Lecturer.FacultyRole.choices,
+        write_only=True,
+        required=False,
+        allow_null=True
+    )
 
     class Meta(UserSerializer.Meta):
-        fields = [f for f in UserSerializer.Meta.fields if f != 'password'] + ['lecturer', 'room', 'faculty']
+        fields = [f for f in UserSerializer.Meta.fields if f != 'password'] + [
+            'lecturer', 'room', 'faculty', 'faculty_role'
+        ]
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+        user_role = attrs.get('user_role')
+        if user_role and request and request.user:
+            is_admin = request.user.is_superuser or getattr(request.user, 'user_role', None) == 'admin'
+            if not is_admin and user_role != getattr(self.instance, 'user_role', None):
+                raise serializers.ValidationError({"user_role": "Bạn không có quyền thay đổi vai trò tài khoản."})
+
+        faculty_role = attrs.get('faculty_role')
+        faculty = attrs.get('faculty')
+        if faculty_role in [Lecturer.FacultyRole.DEAN, Lecturer.FacultyRole.VICE_DEAN]:
+            current_faculty = faculty
+            if not current_faculty and self.instance and hasattr(self.instance, 'lecturer_profile'):
+                current_faculty = self.instance.lecturer_profile.faculty
+            if not current_faculty:
+                raise serializers.ValidationError({"faculty": "Lãnh đạo Khoa (Trưởng/Phó khoa) bắt buộc phải chọn Khoa trực thuộc."})
+        return attrs
 
     def update(self, instance, validated_data):
+        has_room = 'room' in validated_data
+        has_faculty = 'faculty' in validated_data
+        has_faculty_role = 'faculty_role' in validated_data
         room = validated_data.pop('room', None)
-        faculty_id = validated_data.pop('faculty', None)
-        instance = super().update(instance, validated_data)
-        if hasattr(instance, 'lecturer_profile'):
-            if room is not None:
-                instance.lecturer_profile.room = room
-            if faculty_id is not None:
-                faculty_obj = Faculty.objects.filter(id=faculty_id).first()
-                if faculty_obj:
-                    instance.lecturer_profile.faculty = faculty_obj
-            instance.lecturer_profile.save()
-        return instance
+        faculty = validated_data.pop('faculty', None)
+        faculty_role = validated_data.pop('faculty_role', None)
 
+        with transaction.atomic():
+            instance = super().update(instance, validated_data)
+            lecturer, _ = Lecturer.objects.get_or_create(user=instance)
+
+            if has_room:
+                lecturer.room = room or ""
+
+            if has_faculty:
+                lecturer.faculty = faculty
+
+            if has_faculty_role and faculty_role:
+                lecturer.faculty_role = faculty_role
+
+            lecturer.save()
+            instance.refresh_from_db()
+            return instance
 
 class CreditSerializer(serializers.ModelSerializer):
     class Meta:
         model = Credit
         fields = ['id', 'number_theory', 'number_practice', 'hour_self_study']
-
 
 class SubjectSerializer(serializers.ModelSerializer):
     credit = CreditSerializer(required=True)
@@ -104,6 +203,21 @@ class SubjectSerializer(serializers.ModelSerializer):
     class Meta:
         model = Subject
         fields = ['id', 'name', 'code', 'credit']
+
+    def validate(self, attrs):
+        code = attrs.get('code')
+        if code:
+            import re
+            if not re.match(r'^[A-Z0-9_-]{2,20}$', code.strip()):
+                raise serializers.ValidationError({"code": "Mã môn học chỉ được chứa chữ in hoa, số, dấu gạch nối hoặc gạch dưới (2-20 ký tự)."})
+
+        credit_data = attrs.get('credit')
+        if credit_data:
+            theory = max(0, int(credit_data.get('number_theory', 0)))
+            practice = max(0, int(credit_data.get('number_practice', 0)))
+            if theory + practice <= 0:
+                raise serializers.ValidationError({"credit": "Tổng số tín chỉ lý thuyết và thực hành phải lớn hơn 0."})
+        return attrs
 
     def create(self, validated_data):
         credit_data = validated_data.pop('credit')
@@ -113,7 +227,6 @@ class SubjectSerializer(serializers.ModelSerializer):
         return subject
 
     def update(self, instance, validated_data):
-        print("DEBUG VALIDATED DATA:", validated_data)
         credit_data = validated_data.pop('credit', None)
 
         instance.code = validated_data.get('code', instance.code)
@@ -122,9 +235,9 @@ class SubjectSerializer(serializers.ModelSerializer):
 
         if credit_data and instance.credit:
             credit_instance = instance.credit
-            credit_instance.number_theory = credit_data.get('number_theory', credit_instance.number_theory)
-            credit_instance.number_practice = credit_data.get('number_practice', credit_instance.number_practice)
-            credit_instance.hour_self_study = credit_data.get('hour_self_study', credit_instance.hour_self_study)
+            credit_instance.number_theory = max(0, int(credit_data.get('number_theory', credit_instance.number_theory)))
+            credit_instance.number_practice = max(0, int(credit_data.get('number_practice', credit_instance.number_practice)))
+            credit_instance.hour_self_study = max(0, int(credit_data.get('hour_self_study', credit_instance.hour_self_study)))
             credit_instance.save()
 
         return instance
@@ -132,10 +245,19 @@ class SubjectSerializer(serializers.ModelSerializer):
     def delete(self, instance, validated_data):
         pass
 
+class TrainingProgramBasicSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TrainingProgram
+        fields = ['id', 'name', 'academic_year']
+
 
 class SyllabusSerializer(serializers.ModelSerializer):
     subject = SubjectSerializer(read_only=True)
     lecturer = LecturerBasicSerializer(read_only=True)
+    is_approved = serializers.BooleanField(read_only=True)
+    approved_by_name = serializers.SerializerMethodField()
+    approved_date = serializers.DateTimeField(format="%d/%m/%Y %H:%M", read_only=True)
+    training_programs = TrainingProgramBasicSerializer(many=True, read_only=True)
 
     subject_obj = serializers.PrimaryKeyRelatedField(
         queryset=Subject.objects.all(), write_only=True, source="subject",
@@ -160,9 +282,26 @@ class SyllabusSerializer(serializers.ModelSerializer):
         model = Syllabus
         fields = [
             'id', 'name', 'status', 'created_date',
-            'subject', 'lecturer',
+            'is_approved', 'approved_by', 'approved_by_name', 'approved_date',
+            'subject', 'lecturer', 'training_programs',
             'subject_obj', 'template_obj', 'faculty_obj', 'lecturer_obj', 'training_program_obj'
         ]
+
+    def get_approved_by_name(self, obj):
+        if not obj or not obj.approved_by:
+            return ""
+        name = f"{obj.approved_by.last_name} {obj.approved_by.first_name}".strip()
+        return name if name else obj.approved_by.username
+
+    def validate(self, attrs):
+        subject = attrs.get('subject')
+        tp = attrs.get('training_program_obj')
+        if subject and tp and not self.instance:
+            if Syllabus.objects.filter(training_programs=tp, subject=subject).exists():
+                raise serializers.ValidationError({
+                    "err_msg": f"Môn học '{subject.name}' đã có đề cương trong chương trình đào tạo '{tp.name}'."
+                })
+        return attrs
 
     @transaction.atomic
     def create(self, validated_data):
@@ -190,12 +329,10 @@ class SyllabusSerializer(serializers.ModelSerializer):
 
         return syllabus
 
-
 class AttributeGroupSerializer(serializers.ModelSerializer):
     class Meta:
         model = AttributeGroup
         fields = ['id']
-
 
 class AttributeValueSerializer(serializers.ModelSerializer):
     attribute_group = AttributeGroupSerializer(read_only=True)
@@ -204,15 +341,13 @@ class AttributeValueSerializer(serializers.ModelSerializer):
         model = AttributeValue
         fields = ['id', 'name_value', 'attribute_group']
 
-
-class SimpleAttributeValueSerializer(serializers.ModelSerializer):
+class AttributeValueBasicSerializer(serializers.ModelSerializer):
     class Meta:
         model = AttributeValue
         fields = ['id', 'name_value']
 
-
 class AttributeGroupListSerializer(serializers.ModelSerializer):
-    attribute_values = SimpleAttributeValueSerializer(many=True, read_only=True)
+    attribute_values = AttributeValueBasicSerializer(many=True, read_only=True)
 
     class Meta:
         model = AttributeGroup
@@ -223,12 +358,10 @@ class BaseSubSectionSerializer(serializers.ModelSerializer):
         model = SubSection
         fields = ['id', 'name', 'position', 'type', 'code', 'requires_update']
 
-
 class TextSubSectionSerializer(BaseSubSectionSerializer):
     class Meta(BaseSubSectionSerializer.Meta):
         model = TextSubSection
         fields = BaseSubSectionSerializer.Meta.fields + ['content', 'display_mode', 'place_holder']
-
 
 class SelectionSubSectionSerializer(BaseSubSectionSerializer):
     selected_values = AttributeValueSerializer(many=True, read_only=True)
@@ -237,13 +370,12 @@ class SelectionSubSectionSerializer(BaseSubSectionSerializer):
         model = SelectionSubSection
         fields = BaseSubSectionSerializer.Meta.fields + ['attribute_group_id','selected_values']
 
-
 class ReferenceSubSectionSerializer(BaseSubSectionSerializer):
     reference_data = serializers.SerializerMethodField()
 
     class Meta(BaseSubSectionSerializer.Meta):
         model = ReferenceSubSection
-        fields = BaseSubSectionSerializer.Meta.fields + ['reference_code', 'reference_data']
+        fields = BaseSubSectionSerializer.Meta.fields + ['reference_data']
 
     def get_reference_data(self, obj):
         syllabus = obj.main_section.syllabus
@@ -260,7 +392,26 @@ class ReferenceSubSectionSerializer(BaseSubSectionSerializer):
             'learning_material': (SyllabusLearningMaterialSerializer, syllabus.syllabuslearningmaterial_set.all(),
                                   True),
             'assessment_method': (AssessmentSerializer, syllabus.assessments.all(), True),
-            'teaching_schedule': (TeachingSessionSerializer, syllabus.teaching_sessions.all(), True)
+            'teaching_sessions': (
+                TeachingSessionSerializer,
+                syllabus.teaching_sessions.select_related('schedule_group').prefetch_related(
+                    'activities',
+                    'course_learning_outcomes',
+                    'assessments__type_assessment',
+                    'learning_materials',
+                ).all(),
+                True,
+            ),
+            'teaching_schedule': (
+                TeachingSessionSerializer,
+                syllabus.teaching_sessions.select_related('schedule_group').prefetch_related(
+                    'activities',
+                    'course_learning_outcomes',
+                    'assessments__type_assessment',
+                    'learning_materials',
+                ).all(),
+                True,
+            ),
         }
 
         strategy = strategy_map.get(code)
@@ -272,12 +423,36 @@ class ReferenceSubSectionSerializer(BaseSubSectionSerializer):
         return None
 
 class TableSubSectionSerializer(serializers.ModelSerializer):
-    table_schema = serializers.JSONField(source='data')
+    table_schema = serializers.SerializerMethodField()
+
     class Meta(BaseSubSectionSerializer.Meta):
         model = TableSubSection
         fields = BaseSubSectionSerializer.Meta.fields + ['table_schema']
 
+    def get_table_schema(self, obj):
+        data = copy.deepcopy(obj.data) if isinstance(obj.data, dict) else {}
+        if data.get('rows'):
+            return data
+        return self._fallback_template_schema(obj, data)
 
+    def _fallback_template_schema(self, obj, data):
+        template = getattr(getattr(obj.main_section, 'syllabus', None), 'template', None)
+        if not template:
+            return data
+        from syllabuses.models import TemplateTableSubSection
+        tpl_sub = TemplateTableSubSection.objects.filter(
+            main_section__template=template, code=obj.code
+        ).first()
+        if not tpl_sub or not tpl_sub.table_schema:
+            return data
+        tpl_schema = tpl_sub.table_schema
+        if not data.get('columns') and tpl_schema.get('columns'):
+            data['columns'] = tpl_schema['columns']
+        if not data.get('rows') and tpl_schema.get('rows'):
+            data['rows'] = tpl_schema['rows']
+        if 'firstColumnHeader' not in data and 'firstColumnHeader' in tpl_schema:
+            data['firstColumnHeader'] = tpl_schema['firstColumnHeader']
+        return data
 
 class SubSectionSerializer(BaseSubSectionSerializer):
     class Meta:
@@ -304,7 +479,6 @@ class SubSectionSerializer(BaseSubSectionSerializer):
 
         return super().to_representation(instance)
 
-
 class SectionSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
     sub_sections = SubSectionSerializer(many=True, required=False)
@@ -313,14 +487,52 @@ class SectionSerializer(serializers.ModelSerializer):
         model = MainSection
         fields = ['id', 'name', 'code', 'position', 'sub_sections']
 
-
 class SyllabusDetailSerializer(serializers.ModelSerializer):
+    subject = SubjectSerializer(read_only=True)
     main_sections = SectionSerializer(many=True, required=False)
+    label_overrides = serializers.SerializerMethodField()
+    teaching_activity_types = serializers.SerializerMethodField()
+    signatures = SyllabusSignatureSerializer(many=True, read_only=True)
+    is_approved = serializers.BooleanField(read_only=True)
+    approved_by_name = serializers.SerializerMethodField()
+    approved_date = serializers.DateTimeField(format="%d/%m/%Y %H:%M", read_only=True)
+    faculty_name = serializers.CharField(source='faculty.name', read_only=True, default="N/A")
+    lecturer_name = serializers.SerializerMethodField()
+    lecturer_id = serializers.IntegerField(read_only=True)
+    training_programs = TrainingProgramBasicSerializer(many=True, read_only=True)
 
     class Meta:
         model = Syllabus
-        fields = ['id', 'name', 'status', 'main_sections', 'start_date_edition',
-                  'end_date_edition', 'revision']
+        fields = [
+            'id', 'name', 'template', 'subject', 'status', 'is_approved', 'approved_by',
+            'approved_by_name', 'approved_date', 'faculty_name', 'lecturer_name', 'lecturer_id',
+            'signatures', 'main_sections', 'start_date_edition', 'end_date_edition',
+            'revision', 'label_overrides', 'teaching_activity_types', 'training_programs'
+        ]
+
+    def get_lecturer_name(self, obj):
+        if not obj.lecturer or not obj.lecturer.user:
+            return "N/A"
+        return f"{obj.lecturer.user.last_name} {obj.lecturer.user.first_name}"
+
+    def get_approved_by_name(self, obj):
+        if not obj or not obj.approved_by:
+            return ""
+        name = f"{obj.approved_by.last_name} {obj.approved_by.first_name}".strip()
+        return name if name else obj.approved_by.username
+
+    def get_label_overrides(self, obj):
+        if not obj or not getattr(obj, 'template', None):
+            return {}
+        block_layout = getattr(obj.template, 'block_layout', None)
+        if not isinstance(block_layout, dict):
+            return {}
+        return block_layout.get('label_overrides', {})
+
+    def get_teaching_activity_types(self, obj):
+        template = getattr(obj, 'template', None)
+        from handlers.activity_utils import resolve_template_schedule_activities
+        return resolve_template_schedule_activities(template=template)
 
     def update(self, instance, validated_data):
         client_revision = self.initial_data.get('revision')
@@ -328,7 +540,6 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
         if client_revision is not None and int(client_revision) != instance.revision:
             raise ValidationError(
                 {"err_msg": "Cấu trúc đã thay đổi, vui lòng sao chép dữ liệu và tải lại."})
-
 
         validated_data.pop('main_sections', None)
         instance = super().update(instance, validated_data)
@@ -534,6 +745,17 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
                             "err_msg": f"Không tìm thấy PLO (ID: {plo_id})."
                         })
 
+                    try:
+                        rating_num = int(rating)
+                        if rating_num < 1 or rating_num > 5:
+                            raise ValidationError({
+                                "err_msg": f"Mức độ liên kết PLO (rating) phải từ 1 đến 5 (giá trị: {rating})."
+                            })
+                    except (ValueError, TypeError):
+                        raise ValidationError({
+                            "err_msg": f"Mức độ liên kết PLO (rating) không hợp lệ ({rating})."
+                        })
+
                     CloPloAssociation.objects.update_or_create(
                         clo=clo_obj,
                         plo=plo_obj,
@@ -613,7 +835,17 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
         for item in ref_data:
             for method in item.get('assessment_methods', []):
                 has_method = True
-                total_weight += int(method.get('weight', 0))
+                try:
+                    w = int(method.get('weight', 0))
+                except (ValueError, TypeError):
+                    raise serializers.ValidationError({
+                        "err_msg": f"Trọng số phương pháp đánh giá '{method.get('name', '')}' không hợp lệ."
+                    })
+                if w < 0 or w > 100:
+                    raise serializers.ValidationError({
+                        "err_msg": f"Trọng số của từng phương pháp đánh giá phải từ 0% đến 100% (ghi nhận: {w}%)."
+                    })
+                total_weight += w
 
         if has_method and total_weight != 100:
             raise serializers.ValidationError({
@@ -660,61 +892,131 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
 
                 method.course_learning_outcomes.set(clo_ids)
 
-    def _update_teaching_schedule(self, instance, ref_data):
+    @staticmethod
+    def _find_duplicate_sessions_in_group(sessions):
+        seen = set()
+        duplicates = set()
+        for session_item in (sessions or []):
+            raw_no = session_item.get('session_no')
+            if raw_no is None or not str(raw_no).strip():
+                continue
+            try:
+                s_no_int = int(raw_no)
+            except (ValueError, TypeError):
+                continue
+            if s_no_int in seen:
+                duplicates.add(str(s_no_int))
+                continue
+            seen.add(s_no_int)
+        return sorted(duplicates, key=int)
 
+    @classmethod
+    def _validate_schedule_groups(cls, ref_data):
+        for idx, group_data in enumerate(ref_data or []):
+            duplicates = cls._find_duplicate_sessions_in_group(
+                group_data.get('teaching_sessions', [])
+            )
+            if not duplicates:
+                continue
+            group_obj = group_data.get('schedule_group') or {}
+            group_name = group_obj.get('name') or f"Nhóm {idx + 1}"
+            dup_str = ", ".join(duplicates)
+            raise serializers.ValidationError({
+                "err_msg": (
+                    f"Kế hoạch giảng dạy ({group_name}) có số buổi bị trùng lặp: "
+                    f"Buổi {dup_str}."
+                )
+            })
+
+    @staticmethod
+    def _validate_session_content_not_blank(session_id, content, session_no):
+        is_new_blank = not session_id and (not content or not str(content).strip())
+        is_existing_blank = bool(session_id and content is not None and not str(content).strip())
+        if is_new_blank or is_existing_blank:
+            raise serializers.ValidationError({
+                "err_msg": f"Nội dung giảng dạy của Buổi {session_no} không được để trống."
+            })
+
+    def _upsert_single_teaching_session(self, instance, schedule_group_id, session_item):
+        session_id = session_item.get('id')
+        content = session_item.get('content')
+        session_no = session_item.get('session_no', 1)
+        self._validate_session_content_not_blank(session_id, content, session_no)
+
+        clo_ids = [c['id'] if isinstance(c, dict) else c for c in session_item.get('course_learning_outcomes', [])]
+        assessment_ids = [a['id'] if isinstance(a, dict) else a for a in session_item.get('assessments', [])]
+        material_ids = [m['id'] if isinstance(m, dict) else m for m in session_item.get('learning_materials', [])]
+
+        session = TeachingSession.objects.filter(id=session_id, syllabus=instance).first() if session_id else None
+        if session:
+            session.schedule_group_id = schedule_group_id
+            session.session_no = max(1, int(session_item.get('session_no', session.session_no) or 1))
+            session.content = session_item.get('content', session.content)
+            session.save()
+        else:
+            session = TeachingSession.objects.create(
+                syllabus=instance,
+                schedule_group_id=schedule_group_id,
+                session_no=max(1, int(session_item.get('session_no', 1) or 1)),
+                content=session_item.get('content', ''),
+            )
+
+        self._save_session_activities(session, session_item)
+        session.course_learning_outcomes.set(clo_ids)
+        session.assessments.set(assessment_ids)
+        session.learning_materials.set(material_ids)
+        return session.id
+
+    def _update_teaching_schedule(self, instance, ref_data):
+        self._validate_schedule_groups(ref_data)
         incoming_session_ids = []
 
-        for group_data in ref_data:
-            schedule_group_id = group_data.get('schedule_group', {}).get('id')
+        for group_data in (ref_data or []):
+            schedule_group_id = (group_data.get('schedule_group') or {}).get('id')
             if not schedule_group_id:
                 continue
-
-            sessions_data = group_data.get('teaching_sessions', [])
-
-            for session_item in sessions_data:
-                session_id = session_item.get('id')
-
-                clo_ids = [c['id'] if isinstance(c, dict) else c for c in
-                           session_item.get('course_learning_outcomes', [])]
-                assessment_ids = [a['id'] if isinstance(a, dict) else a for a in session_item.get('assessments', [])]
-                material_ids = [m['id'] if isinstance(m, dict) else m for m in
-                                session_item.get('learning_materials', [])]
-                session = TeachingSession.objects.filter(id=session_id,
-                                                         syllabus=instance).first() if session_id else None
-                if session:
-                    session = TeachingSession.objects.get(id=session_id, syllabus=instance)
-                    session.schedule_group_id = schedule_group_id
-                    session.session_no = session_item.get('session_no', session.session_no)
-                    session.content = session_item.get('content', session.content)
-                    session.offline_activity = session_item.get('offline_activity', '')
-                    session.offline_hours = float(session_item.get('offline_hours') or 0)
-                    session.online_activity = session_item.get('online_activity', '')
-                    session.online_hours = float(session_item.get('online_hours') or 0)
-                    session.self_study_activity = session_item.get('self_study_activity', '')
-                    session.self_study_hours = float(session_item.get('self_study_hours') or 0)
-                    session.save()
-                else:
-                    session = TeachingSession.objects.create(
-                        syllabus=instance,
-                        schedule_group_id=schedule_group_id,
-                        session_no=session_item.get('session_no', 1),
-                        content=session_item.get('content', ''),
-                        offline_activity=session_item.get('offline_activity', ''),
-                        offline_hours=float(session_item.get('offline_hours') or 0),
-                        online_activity=session_item.get('online_activity', ''),
-                        online_hours=float(session_item.get('online_hours') or 0),
-                        self_study_activity=session_item.get('self_study_activity', ''),
-                        self_study_hours=float(session_item.get('self_study_hours') or 0),
-                    )
-
-                incoming_session_ids.append(session.id)
-
-                session.course_learning_outcomes.set(clo_ids)
-                session.assessments.set(assessment_ids)
-                session.learning_materials.set(material_ids)
+            for session_item in group_data.get('teaching_sessions', []):
+                saved_id = self._upsert_single_teaching_session(
+                    instance, schedule_group_id, session_item
+                )
+                incoming_session_ids.append(saved_id)
 
         TeachingSession.objects.filter(syllabus=instance).exclude(id__in=incoming_session_ids).delete()
 
+    @classmethod
+    def _save_session_activities(cls, session, session_item):
+        incoming_activities = session_item.get('session_activities')
+        if not isinstance(incoming_activities, list):
+            return
+
+        session.activities.all().delete()
+        to_create = []
+        for idx, act_item in enumerate(incoming_activities):
+            if not isinstance(act_item, dict):
+                continue
+            nested_type = act_item.get('activity_type')
+            nested_name = nested_type.get('name') if isinstance(nested_type, dict) else ''
+            name = str(act_item.get('name') or nested_name or '').strip()
+            if not name:
+                continue
+            raw_content = act_item.get('content')
+            if raw_content is None:
+                raw_content = act_item.get('activity', '')
+            try:
+                hours = max(0.0, float(act_item.get('hours') or 0))
+            except (ValueError, TypeError):
+                hours = 0.0
+            to_create.append(
+                TeachingSessionActivity(
+                    teaching_session=session,
+                    name=name[:150],
+                    content=str(raw_content),
+                    hours=hours,
+                    position=idx,
+                )
+            )
+        if to_create:
+            TeachingSessionActivity.objects.bulk_create(to_create)
 
 class LecturerInfoSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(source='user.first_name', read_only=True)
@@ -726,12 +1028,10 @@ class LecturerInfoSerializer(serializers.ModelSerializer):
         model = Lecturer
         fields = ['first_name', 'last_name', 'email', 'room', 'faculty']
 
-
 class TypeRequirementSerializer(serializers.ModelSerializer):
     class Meta:
         model = TypeRequirement
         fields = ['id', 'name']
-
 
 class RequirementSubjectSerializer(serializers.ModelSerializer):
     subject_id = serializers.CharField(source='require_subject.id', read_only=True)
@@ -743,12 +1043,10 @@ class RequirementSubjectSerializer(serializers.ModelSerializer):
         model = RequirementSubject
         fields = ['subject_id', 'subject_name', 'requirement_type', 'subject_code']
 
-
 class ProgrammeLearningOutcomeSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProgrammeLearningOutcome
         fields = ['id', 'name', 'description']
-
 
 class CourseObjectiveSerializer(serializers.ModelSerializer):
     programme_learning_outcomes = ProgrammeLearningOutcomeSerializer(many=True, read_only=True)
@@ -757,14 +1055,12 @@ class CourseObjectiveSerializer(serializers.ModelSerializer):
         model = CourseObjective
         fields = ['id', 'content', 'programme_learning_outcomes']
 
-
 class CloPloAssociationSerializer(serializers.ModelSerializer):
     plo_id = serializers.IntegerField(source='plo.id', read_only=True)
 
     class Meta:
         model = CloPloAssociation
         fields = ['plo_id', 'rating']
-
 
 class CourseLearningOutcomeSerializer(serializers.ModelSerializer):
     plos = CloPloAssociationSerializer(source='plo_association', many=True, read_only=True)
@@ -773,7 +1069,6 @@ class CourseLearningOutcomeSerializer(serializers.ModelSerializer):
         model = CourseLearningOutcome
         fields = ['id', 'content', 'position', 'plos']
 
-
 class COwithCLOSerializer(serializers.ModelSerializer):
     clos = CourseLearningOutcomeSerializer(source='course_learning_outcomes', many=True, read_only=True)
 
@@ -781,18 +1076,15 @@ class COwithCLOSerializer(serializers.ModelSerializer):
         model = CourseObjective
         fields = ['id', 'position', 'clos']
 
-
 class TypeLearningMaterialSerializer(serializers.ModelSerializer):
     class Meta:
         model = TypeLearningMaterial
         fields = ['id', 'name']
 
-
 class LearningMaterialSerializer(serializers.ModelSerializer):
     class Meta:
         model = LearningMaterial
         fields = ['id', 'name']
-
 
 class SyllabusLearningMaterialSerializer(serializers.ModelSerializer):
     type_material = TypeLearningMaterialSerializer(read_only=True)
@@ -803,12 +1095,10 @@ class SyllabusLearningMaterialSerializer(serializers.ModelSerializer):
         model = SyllabusLearningMaterial
         fields = ['id', 'name', 'type_material']
 
-
 class TypeAssessmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = TypeAssessment
         fields = ['id', 'name']
-
 
 class MethodAssessmentSerializer(serializers.ModelSerializer):
     course_learning_outcomes = CourseLearningOutcomeSerializer(many=True, read_only=True)
@@ -816,7 +1106,6 @@ class MethodAssessmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Method
         fields = ['id', 'name', 'time', 'weight', 'course_learning_outcomes']
-
 
 class AssessmentSerializer(serializers.ModelSerializer):
     type_assessment = TypeAssessmentSerializer(read_only=True)
@@ -826,45 +1115,44 @@ class AssessmentSerializer(serializers.ModelSerializer):
         model = Assessment
         fields = ['id', 'type_assessment', 'assessment_methods']
 
-
 class ScheduleGroupSerializer(serializers.ModelSerializer):
     class Meta:
         model = ScheduleGroup
         fields = ['id', 'name']
 
-
-class SlimCLOSerializer(serializers.ModelSerializer):
+class CourseLearningOutcomeBasicSerializer(serializers.ModelSerializer):
     class Meta:
         model = CourseLearningOutcome
         fields = ['id']
 
-
-class SlimAssessmentSerializer(serializers.ModelSerializer):
+class AssessmentBasicSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source='type_assessment.name', read_only=True)
 
     class Meta:
         model = Assessment
         fields = ['id', 'name']
 
-
-class SlimLearningMaterialSerializer(serializers.ModelSerializer):
+class LearningMaterialBasicSerializer(serializers.ModelSerializer):
     class Meta:
         model = LearningMaterial
         fields = ['id', 'name']
 
+class TeachingSessionActivitySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TeachingSessionActivity
+        fields = ['id', 'name', 'content', 'hours', 'position']
 
 class TeachingSessionSerializer(serializers.ModelSerializer):
     schedule_group = ScheduleGroupSerializer(read_only=True)
-    course_learning_outcomes = SlimCLOSerializer(many=True, read_only=True)
-    assessments = SlimAssessmentSerializer(many=True, read_only=True)
-    learning_materials = SlimLearningMaterialSerializer(many=True, read_only=True)
+    course_learning_outcomes = CourseLearningOutcomeBasicSerializer(many=True, read_only=True)
+    assessments = AssessmentBasicSerializer(many=True, read_only=True)
+    learning_materials = LearningMaterialBasicSerializer(many=True, read_only=True)
+    session_activities = TeachingSessionActivitySerializer(source='activities', many=True, read_only=True)
 
     class Meta:
         model = TeachingSession
-        fields = ['id', 'session_no', 'content', 'offline_activity', 'offline_hours', 'online_activity', 'online_hours',
-                  'self_study_activity', 'self_study_hours', 'course_learning_outcomes', 'assessments',
-                  'learning_materials', 'schedule_group']
-
+        fields = ['id', 'session_no', 'content', 'session_activities',
+                  'course_learning_outcomes', 'assessments', 'learning_materials', 'schedule_group']
 
 class MajorSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
@@ -877,6 +1165,14 @@ class MajorSerializer(serializers.ModelSerializer):
             'code': {'validators': []},
             'name': {'validators': []}
         }
+
+    def validate(self, attrs):
+        code = attrs.get('code')
+        if code:
+            import re
+            if not re.match(r'^[A-Z0-9_-]{2,20}$', code.strip()):
+                raise serializers.ValidationError({"code": "Mã chuyên ngành chỉ gồm chữ in hoa, số, gạch nối hoặc gạch dưới (2-20 ký tự)."})
+        return attrs
 
     def update(self, instance, validated_data):
         faculty_data = validated_data.pop('faculty', None)
@@ -907,28 +1203,39 @@ class MajorSerializer(serializers.ModelSerializer):
 
         return Major.objects.create(faculty=faculty_instance, **validated_data)
 
-
-class SyllabusSimpleSerializer(serializers.ModelSerializer):
+class SyllabusBasicSerializer(serializers.ModelSerializer):
     subject_name = serializers.CharField(source='subject.name', read_only=True)
+    subject_code = serializers.CharField(source='subject.code', read_only=True)
     lecturer_id = serializers.IntegerField()
     lecturer_name = serializers.SerializerMethodField()
+    is_approved = serializers.BooleanField(read_only=True)
+    approved_by_name = serializers.SerializerMethodField()
+    approved_date = serializers.DateTimeField(format="%d/%m/%Y %H:%M", read_only=True)
+    training_programs = TrainingProgramBasicSerializer(many=True, read_only=True)
 
     class Meta:
         model = Syllabus
-        fields = ['id', 'name', 'subject_name', 'lecturer_id', 'lecturer_name', 'created_date', 'start_date_edition',
-                  'end_date_edition',
-                  'edit_date']
+        fields = [
+            'id', 'name', 'status', 'is_approved', 'approved_by', 'approved_by_name',
+            'approved_date', 'subject_name', 'subject_code', 'lecturer_id', 'lecturer_name', 'created_date',
+            'start_date_edition', 'end_date_edition', 'edit_date', 'training_programs'
+        ]
 
     def get_lecturer_name(self, obj):
-        if obj.lecturer and obj.lecturer.user:
-            return f"{obj.lecturer.user.last_name} {obj.lecturer.user.first_name}"
-        return "N/A"
+        if not obj.lecturer or not obj.lecturer.user:
+            return "N/A"
+        return f"{obj.lecturer.user.last_name} {obj.lecturer.user.first_name}"
 
     def get_lecturer_id(self, obj):
-        if obj.lecturer and obj.lecturer.user:
-            return obj.lecturer.user.id
-        return "N/A"
+        if not obj.lecturer or not obj.lecturer.user:
+            return "N/A"
+        return obj.lecturer.user.id
 
+    def get_approved_by_name(self, obj):
+        if not obj or not obj.approved_by:
+            return ""
+        name = f"{obj.approved_by.last_name} {obj.approved_by.first_name}".strip()
+        return name if name else obj.approved_by.username
 
 class TrainingProgramSerializer(serializers.ModelSerializer):
     major = MajorSerializer(required=True)
@@ -937,6 +1244,13 @@ class TrainingProgramSerializer(serializers.ModelSerializer):
     class Meta:
         model = TrainingProgram
         fields = ['id', 'name', 'academic_year', 'major', 'inherit_from_id']
+
+    def validate(self, attrs):
+        academic_year = attrs.get('academic_year')
+        if academic_year is not None:
+            if academic_year < 2000 or academic_year > 2100:
+                raise serializers.ValidationError({"academic_year": "Năm học phải nằm trong khoảng từ năm 2000 đến 2100."})
+        return attrs
 
     def update(self, instance, validated_data):
         major_data = validated_data.pop('major', None)
@@ -983,7 +1297,6 @@ class TrainingProgramSerializer(serializers.ModelSerializer):
 
         return program
 
-
 class TemplateSubSectionSerializer(serializers.ModelSerializer):
     id = serializers.CharField(required=False, allow_null=True, allow_blank=True)
     display_mode = serializers.CharField(required=False, allow_null=True, allow_blank=True)
@@ -1017,7 +1330,6 @@ class TemplateSubSectionSerializer(serializers.ModelSerializer):
 
         return ret
 
-
 class TemplateMainSectionSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
     sub_sections = TemplateSubSectionSerializer(many=True)
@@ -1027,21 +1339,70 @@ class TemplateMainSectionSerializer(serializers.ModelSerializer):
         fields = ['id', 'name','code', 'position', 'sub_sections']
 
 class TemplateSyllabusBasicSerializer(serializers.ModelSerializer):
+    status = serializers.ReadOnlyField()
+
     class Meta:
         model = TemplateSyllabus
-        fields = ['id', 'name', 'version', 'is_active']
+        fields = ['id', 'name', 'version', 'is_active', 'layout_published_at', 'status']
+
 
 class TemplateSyllabusSerializer(serializers.ModelSerializer):
     main_sections = TemplateMainSectionSerializer(many=True)
+    status = serializers.ReadOnlyField()
 
     class Meta:
         model = TemplateSyllabus
-        fields = ['id', 'name', 'version', 'is_active', 'main_sections']
+        fields = ['id', 'name', 'version', 'is_active', 'layout_published_at', 'status', 'main_sections']
 
     def _clean_id(self, item_id):
         if isinstance(item_id, str) and not item_id.isdigit():
             return None
         return int(item_id) if item_id else None
+
+    def _normalize_sub_snapshot(self, sub_data):
+        sub_type = sub_data.get('type') or ''
+        base = (
+            self._clean_id(sub_data.get('id')),
+            sub_data.get('name') or '',
+            sub_type,
+            sub_data.get('code') or '',
+            sub_data.get('position'),
+        )
+        if sub_type == 'text':
+            return base + (
+                sub_data.get('display_mode') or 'textarea',
+                sub_data.get('place_holder') or '',
+            )
+        if sub_type == 'table':
+            return base + (sub_data.get('table_schema') or None,)
+        if sub_type == 'selection':
+            return base + (sub_data.get('attribute_group_id'),)
+        return base
+
+    def _normalize_main_snapshot(self, mains_list):
+        normalized = []
+        for main_data in mains_list or []:
+            subs = [self._normalize_sub_snapshot(s) for s in main_data.get('sub_sections', [])]
+            normalized.append((
+                self._clean_id(main_data.get('id')),
+                main_data.get('name') or '',
+                main_data.get('code') or '',
+                main_data.get('position'),
+                tuple(subs),
+            ))
+        return tuple(normalized)
+
+    def _has_template_changes(self, instance, validated_data, main_sections_data):
+        for attr, value in validated_data.items():
+            if getattr(instance, attr, None) != value:
+                return True
+        if main_sections_data is None:
+            return False
+        current_mains = TemplateMainSectionSerializer(
+            instance.main_sections.order_by('position', 'id'),
+            many=True,
+        ).data
+        return self._normalize_main_snapshot(current_mains) != self._normalize_main_snapshot(main_sections_data)
 
     def _upsert_sub_section(self, main_sec, sub_data, existing_subs):
         sub_id = self._clean_id(sub_data.pop('id', None))
@@ -1060,11 +1421,16 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
             for sub_data in sub_sections_data:
                 self._upsert_sub_section(main_sec, sub_data, {})
 
+        from services.template_block_sync_service import TemplateBlockSyncService
+        TemplateBlockSyncService.sync_blocks_for_template(template)
         return template
 
     @transaction.atomic
     def update(self, instance, validated_data):
         main_sections_data = validated_data.pop('main_sections', None)
+        if not self._has_template_changes(instance, validated_data, main_sections_data):
+            return instance
+
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
 
@@ -1092,6 +1458,79 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
                 TemplateSubSection.objects.filter(main_section=main_sec).exclude(id__in=incoming_sub_ids).delete()
 
             TemplateMainSection.objects.filter(template=instance).exclude(id__in=incoming_main_ids).delete()
-        instance.save()  # signal sync template
+            from services.template_block_sync_service import TemplateBlockSyncService
+            TemplateBlockSyncService.sync_blocks_for_template(instance)
+        instance.save()
         return instance
+
+
+class TemplateBlockSerializer(serializers.ModelSerializer):
+    template = serializers.PrimaryKeyRelatedField(
+        queryset=TemplateSyllabus.objects.all(),
+        required=False
+    )
+    table_schema = serializers.SerializerMethodField(read_only=True)
+
+    class Meta:
+        model = TemplateBlock
+        fields = [
+            'id', 'template', 'code', 'name', 'block_type',
+            'xml_template', 'style_config', 'reference_class',
+            'config', 'position', 'is_active', 'table_schema',
+        ]
+        read_only_fields = ['id', 'table_schema']
+
+    def get_table_schema(self, obj):
+        if obj.block_type != 'table':
+            return None
+        cfg = obj.config or {}
+        code = cfg.get('table_code') or cfg.get('code') or obj.code
+        from syllabuses.models import TemplateTableSubSection
+        tpl_sub = TemplateTableSubSection.objects.filter(
+            main_section__template_id=obj.template_id,
+            code=code,
+        ).first()
+        if tpl_sub and tpl_sub.table_schema:
+            return tpl_sub.table_schema
+        return cfg.get('table_schema')
+
+
+class CustomColumnSerializer(serializers.ModelSerializer):
+    template = serializers.PrimaryKeyRelatedField(
+        queryset=TemplateSyllabus.objects.all(),
+        required=False
+    )
+
+    class Meta:
+        model = CustomColumn
+        fields = [
+            'id', 'template', 'table_code', 'level', 'column_key',
+            'column_label', 'column_type', 'default_value',
+            'position', 'is_active',
+        ]
+        read_only_fields = ['id', 'column_key']
+
+    def validate(self, attrs):
+        template = attrs.get('template') or (self.instance.template if self.instance else None)
+        table_code = attrs.get('table_code') or (self.instance.table_code if self.instance else None)
+        is_active = attrs.get('is_active', True)
+
+        if not self.instance and is_active and template and table_code:
+            active_count = CustomColumn.objects.filter(
+                template=template, table_code=table_code, is_active=True
+            ).count()
+            if active_count >= 10:
+                raise serializers.ValidationError("Mỗi bảng chỉ được phép cấu hình tối đa 10 cột tùy biến theo Golden Rule #5.")
+        return attrs
+
+
+class CustomColumnValueSerializer(serializers.ModelSerializer):
+    column_key = serializers.CharField(source='column.column_key', read_only=True)
+    table_code = serializers.CharField(source='column.table_code', read_only=True)
+
+    class Meta:
+        model = CustomColumnValue
+        fields = ['id', 'column', 'column_key', 'table_code', 'object_id', 'value']
+        read_only_fields = ['id', 'column_key', 'table_code']
+
 

@@ -8,7 +8,6 @@ import {
   message,
   Space,
   Tag,
-  Select,
 } from "antd";
 import {
   EditOutlined,
@@ -18,42 +17,52 @@ import {
   CopyOutlined,
   CheckCircleOutlined,
   BuildOutlined,
-  CloseCircleOutlined,
+  ClockCircleOutlined,
+  SearchOutlined,
+  WarningOutlined,
 } from "@ant-design/icons";
 import {authApis, endpoints, springApi} from "../../config/Apis";
 import {useNavigate} from "react-router-dom";
 import CleanInput from "../../components/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
+import LazySelect from "../../components/common/LazySelect";
 
 const TemplateManagement = () => {
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [searchText, setSearchText] = useState("");
   const [form] = Form.useForm();
   const [page, setPage] = useState(1);
-  const [hasNext, setHasNext] = useState(false);
+  const [total, setTotal] = useState(0);
   const nav = useNavigate();
 
-  const loadTemplates = async () => {
+  const loadTemplates = async (currentPage = 1, query = "") => {
     setLoading(true);
     try {
-      const res = await authApis().get(
-        `${endpoints["templates"]}?page=${page}`,
-      );
+      let url = `${endpoints["templates"]}?page=${currentPage}`;
+      if (query.trim()) {
+        url += `&q=${encodeURIComponent(query.trim())}`;
+      }
+      const res = await authApis().get(url);
       if (res.status === 200) {
-        if (page === 1) setTemplates(res.data.results);
-        else setTemplates([...templates, ...res.data.results]);
-        setHasNext(res.data.next !== null);
+        setTemplates(res.data.results || res.data || []);
+        setTotal(res.data.count || (res.data.results ? res.data.results.length : 0));
+        setPage(currentPage);
       }
     } catch (err) {
       message.error("Lỗi tải danh sách Template");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
-    loadTemplates();
-  }, [page]);
+    const timer = setTimeout(() => {
+      loadTemplates(1, searchText);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
   const handleSave = async (rawValues) => {
     const values = cleanFormData(rawValues);
@@ -105,20 +114,42 @@ const TemplateManagement = () => {
     }
   };
 
-  const handlePublish = async (id) => {
-    try {
-      const res = await springApi().post(endpoints["publish-template"](id));
-      if (res.status === 200) message.success("Đã ban hành Template!");
-      setPage(1);
-    } catch (err) {
-      console.log(err);
-      message.error("Lỗi khi ban hành!");
-    }
+  const handlePublish = (id, record) => {
+    Modal.confirm({
+      title: "Xác nhận Ban hành Mẫu Đề cương",
+      content: (
+        <div className="py-2">
+          <p>
+            Bạn đang chuẩn bị ban hành Mẫu:{" "}
+            <strong>{record?.name} ({record?.version})</strong>.
+          </p>
+          <p className="text-amber-600 font-medium text-xs mt-2 flex items-start gap-1">
+            <WarningOutlined className="text-amber-500 mt-0.5 shrink-0" />
+            <span>Lưu ý quan trọng: Khi ban hành, hệ thống sẽ kích hoạt nhân bản đề cương cho toàn bộ các môn học thuộc mẫu cha tương ứng sang mẫu mới này. Tiến trình này không thể hoàn tác.</span>
+          </p>
+          <p className="mt-2 text-xs text-gray-500">Bạn có chắc chắn muốn tiếp tục ban hành?</p>
+        </div>
+      ),
+      okText: "Xác nhận Ban hành",
+      okType: "primary",
+      cancelText: "Hủy",
+      onOk: async () => {
+        try {
+          const res = await springApi().post(endpoints["publish-template"](id));
+          if (res.status === 200) message.success("Đã ban hành Template thành công!");
+          setPage(1);
+          loadTemplates();
+        } catch (err) {
+          console.log(err);
+          message.error("Lỗi khi ban hành!");
+        }
+      },
+    });
   };
 
   const columns = [
     {title: "ID", dataIndex: "id", key: "id", width: 60},
-    {title: "Tên Template", dataIndex: "name", key: "name"},
+    {title: "Tên Template", dataIndex: "name", key: "name", width: 240},
     {
       title: "Phiên bản",
       dataIndex: "version",
@@ -130,80 +161,80 @@ const TemplateManagement = () => {
       title: "Trạng thái",
       dataIndex: "status",
       key: "status",
-      width: 120,
-      render: (status) => {
-        let color =
-          status === "Published"
-            ? "green"
-            : status === "Draft"
-              ? "orange"
-              : "default";
-        return <Tag color={color}>{status}</Tag>;
-      },
-    },
-    {
-      title: "Sử dụng chính",
-      dataIndex: "is_active",
-      key: "is_active",
       width: 150,
-      render: (isActive) =>
-        isActive ? (
+      render: (status, record) => {
+        const isPublished = Boolean(
+          status === "Published" || record?.is_active || record?.layout_published_at,
+        );
+        return isPublished ? (
           <Tag color="success" icon={<CheckCircleOutlined />}>
-            Active
+            Đã ban hành
           </Tag>
         ) : (
-          <Tag color="warning" icon={<CloseCircleOutlined />}>
-            InActive
+          <Tag color="warning" icon={<ClockCircleOutlined />}>
+            Bản nháp
           </Tag>
-        ),
+        );
+      },
     },
     {
       title: "Hành động",
       key: "action",
       width: 250,
-      render: (_, record) => (
-        <Space>
-          <Button
-            type="text"
-            className="text-purple-600"
-            icon={<BuildOutlined />}
-            title="Xây dựng Form"
-            onClick={() => nav(`/specialist/templates/${record.id}/builder`)}
-          />
-          <Button
-            type="text"
-            className="text-blue-500"
-            icon={<EditOutlined />}
-            title="Sửa thông tin"
-            onClick={() => {
-              form.setFieldsValue(record);
-              setIsModalVisible(true);
-            }}
-          />
-          <Button
-            type="text"
-            icon={<CopyOutlined />}
-            title="Nhân bản"
-            onClick={() => handleClone(record.id)}
-          />
-          {record.is_active === false && (
+      fixed: "right",
+      render: (_, record) => {
+        const isPublished = Boolean(
+          record?.status === "Published" || record?.is_active || record?.layout_published_at,
+        );
+        return (
+          <Space>
+            <Button
+              type="primary"
+              size="small"
+              className="bg-indigo-600 hover:bg-indigo-700"
+              icon={<BuildOutlined />}
+              title="Studio Thiết kế & Định dạng Template"
+              onClick={() => nav(`/specialist/templates/${record.id}/builder`)}
+            >
+              Studio
+            </Button>
             <Button
               type="text"
-              className="text-green-600"
-              icon={<CheckCircleOutlined />}
-              title="Ban hành"
-              onClick={() => handlePublish(record.id)}
+              className="text-blue-500"
+              icon={<EditOutlined />}
+              title="Sửa thông tin"
+              onClick={() => {
+                form.setFieldsValue(record);
+                setIsModalVisible(true);
+              }}
             />
-          )}
-          <Button
-            type="text"
-            danger
-            icon={<DeleteOutlined />}
-            title="Xóa"
-            onClick={() => handleDelete(record.id)}
-          />
-        </Space>
-      ),
+            <Button
+              type="text"
+              icon={<CopyOutlined />}
+              title="Nhân bản"
+              onClick={() => handleClone(record.id)}
+            />
+            <Button
+              type="text"
+              className={isPublished ? "text-gray-300 cursor-not-allowed" : "text-green-600"}
+              icon={<CheckCircleOutlined />}
+              title={isPublished ? "Mẫu đề cương này đã được ban hành" : "Ban hành"}
+              disabled={isPublished}
+              onClick={() => {
+                if (isPublished) return;
+                handlePublish(record.id, record);
+              }}
+            />
+            <Button
+              type="text"
+              danger
+              icon={<DeleteOutlined />}
+              title="Xóa"
+              onClick={() => handleDelete(record.id)}
+            />
+          </Space>
+        );
+      },
     },
   ];
 
@@ -234,25 +265,31 @@ const TemplateManagement = () => {
         </Button>
       </div>
 
+      <div className="mb-4 max-w-md">
+        <CleanInput
+          placeholder="Tìm kiếm mẫu đề cương theo tên hoặc phiên bản..."
+          prefix={<SearchOutlined className="text-gray-400" />}
+          allowClear
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+        />
+      </div>
+
       <Table
         dataSource={templates}
         columns={columns}
         rowKey="id"
         loading={loading}
-        pagination={false}
+        scroll={{x: 940}}
+        pagination={{
+          current: page,
+          pageSize: 10,
+          total: total,
+          showTotal: (t) => `Tổng cộng ${t} mẫu đề cương`,
+          showSizeChanger: false,
+          onChange: (p) => loadTemplates(p, searchText),
+        }}
       />
-
-      {hasNext === true && (
-        <div className="mt-4 flex justify-center">
-          <Button
-            type="default"
-            loading={loading}
-            onClick={() => setPage(page + 1)}
-          >
-            Tải thêm
-          </Button>
-        </div>
-      )}
 
       <Modal
         title={form.getFieldValue("id") ? "Sửa Template" : "Thêm Template mới"}
@@ -280,14 +317,15 @@ const TemplateManagement = () => {
                 {required: true, message: "Vui lòng chọn mẫu để nhân bản!"},
               ]}
             >
-              <Select placeholder="-- Chọn Mẫu Chuẩn --">
-                {templates.map((tpl) => (
-                  <Select.Option key={tpl.id} value={tpl.id}>
-                    {tpl.id === 1 ? `⭐ [Hệ thống] ${tpl.name}` : tpl.name} -{" "}
-                    {tpl.version}
-                  </Select.Option>
-                ))}
-              </Select>
+              <LazySelect
+                endpoint={endpoints["templates"]}
+                placeholder="-- Chọn Mẫu Chuẩn --"
+                labelField={(tpl) =>
+                  tpl.id === 1
+                    ? `[Hệ thống] ${tpl.name} - ${tpl.version}`
+                    : `${tpl.name} - ${tpl.version}`
+                }
+              />
             </Form.Item>
           )}
 
@@ -302,7 +340,13 @@ const TemplateManagement = () => {
           <Form.Item
             name="version"
             label="Phiên bản (Version)"
-            rules={[{required: true, message: "Vui lòng nhập version"}]}
+            rules={[
+              {required: true, message: "Vui lòng nhập version"},
+              {
+                pattern: /^v\d+(\.\d+)?$/,
+                message: "Phiên bản phải có định dạng vX hoặc vX.Y (VD: v1.0, v2.1)",
+              },
+            ]}
           >
             <CleanInput placeholder="VD: v1.0" />
           </Form.Item>

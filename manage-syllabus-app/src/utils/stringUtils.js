@@ -44,11 +44,9 @@ export const formatTypingWhitespace = (value, multiline = false) => {
   if (typeof value !== "string") return value;
 
   if (multiline) {
-    // Không cho phép khoảng trắng vô nghĩa ở đầu, gộp các space liên tiếp trên cùng dòng
     return value.replace(/^[^\S\r\n]+/, "").replace(/[^\S\r\n]{2,}/g, " ");
   }
 
-  // Bỏ khoảng trắng đầu, gộp space liên tiếp thành 1
   return value.replace(/^\s+/, "").replace(/\s{2,}/g, " ");
 };
 

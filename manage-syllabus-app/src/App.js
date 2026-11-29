@@ -6,6 +6,7 @@ import Home from "./screens/Home/Home";
 import "bootstrap/dist/css/bootstrap.min.css";
 import {ConfigProvider} from "antd";
 import Login from "./screens/User/Login";
+import Register from "./screens/User/Register";
 import {useEffect, useReducer, useState} from "react";
 import MyUserReducer from "./reducers/MyUserReducer";
 import {
@@ -15,12 +16,14 @@ import {
 import cookies from "react-cookies";
 import User from "./screens/User/User";
 import SyllabusEdit from "./screens/syllabus/SyllabusEdit";
+import FacultyApprovals from "./screens/Faculty/FacultyApprovals";
 import {authApis, endpoints} from "./config/Apis";
 import FacultyManagement from "./screens/admin/FacultyManagement";
 import AdminRoutes from "./screens/admin/AdminRoutes";
 import SubjectManagement from "./screens/admin/SubjectManagement";
 import MySpinner from "./components/MySpinner";
 import AdminManagement from "./screens/admin/AdminManagement";
+import UserManagement from "./screens/admin/UserManagement";
 import MajorManagement from "./screens/admin/MajorManagement";
 import TrainingProgramManagement from "./screens/admin/TrainingProgramManagement";
 import SyllabusesProgram from "./screens/admin/SyllabusesProgram";
@@ -29,6 +32,7 @@ import SpecialistRoutes from "./screens/Specialist/SpecialistRoutes";
 import TemplateManagement from "./screens/Specialist/TemplateManagement";
 import SpecialistManagement from "./screens/Specialist/SpecialistManagement";
 import TemplateBuilder from "./screens/Specialist/TemplateBuilder";
+import AttributeGroupManagement from "./screens/admin/AttributeGroupManagement";
 const App = () => {
   const [user, dispatch] = useReducer(MyUserReducer, null);
   const [selectionDictionary, setSelectionDictionary] = useState({});
@@ -113,7 +117,9 @@ const App = () => {
                 <Container>
                   <Routes>
                     <Route path="/login" element={<Login />} />
+                    <Route path="/register" element={<Register />} />
                     <Route path="/profile" element={<User />} />
+                    <Route path="/approvals" element={<FacultyApprovals />} />
                     <Route path="/" element={<Home />} />
                     <Route
                       path="/syllabuses/:syllabusId"
@@ -132,6 +138,7 @@ const App = () => {
                       <Route path="faculties" element={<FacultyManagement />} />
                       <Route path="subjects" element={<SubjectManagement />} />
                       <Route path="majors" element={<MajorManagement />} />
+                      <Route path="users" element={<UserManagement />} />
 
                       <Route path="training-programs">
                         <Route index element={<TrainingProgramManagement />} />
@@ -143,6 +150,10 @@ const App = () => {
                       <Route
                         path="programs-learning-outcomes"
                         element={<ProgrammeLearningOutcomeManagement />}
+                      />
+                      <Route
+                        path="attribute-groups"
+                        element={<AttributeGroupManagement />}
                       />
                     </Route>
                     <Route
@@ -159,7 +170,15 @@ const App = () => {
                         element={<TemplateManagement />}
                       />
                       <Route
+                        path="attribute-groups"
+                        element={<AttributeGroupManagement />}
+                      />
+                      <Route
                         path="templates/:id/builder"
+                        element={<TemplateBuilder />}
+                      />
+                      <Route
+                        path="templates/:id/style-editor"
                         element={<TemplateBuilder />}
                       />
                     </Route>

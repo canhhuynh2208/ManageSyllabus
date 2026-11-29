@@ -22,22 +22,64 @@ const Login = () => {
   const [params] = useSearchParams();
   const [form] = Form.useForm();
 
+  const validateLoginForm = (values) => {
+    const errors = {};
+    const cleanData = {};
+
+    const username = values?.username || "";
+    cleanData.username = cleanWhitespace(username);
+
+    if (!cleanData.username) {
+      errors.username = "Tên đăng nhập không được để trống!";
+    } else if (cleanData.username.length < 3) {
+      errors.username = "Tên đăng nhập phải có ít nhất 3 ký tự!";
+    } else if (cleanData.username.length > 50) {
+      errors.username = "Tên đăng nhập không được vượt quá 50 ký tự!";
+    }
+
+    const password = values?.password || "";
+    cleanData.password = password;
+
+    if (!cleanData.password) {
+      errors.password = "Mật khẩu không được để trống!";
+    } else if (cleanData.password.length < 3) {
+      errors.password = "Mật khẩu phải có ít nhất 3 ký tự!";
+    }
+
+    return {
+      isValid: Object.keys(errors).length === 0,
+      errors,
+      cleanData,
+    };
+  };
+
   const handleLogin = async (values) => {
+    const {isValid, errors, cleanData} = validateLoginForm(values);
+
+    if (!isValid) {
+      const firstError = Object.values(errors)[0];
+      message.error(firstError);
+      return;
+    }
     try {
       setLoading(true);
-      const cleanUsername = cleanWhitespace(values.username);
-      const res = await Apis.post(
-        endpoints["login"],
-        `grant_type=password&username=${encodeURIComponent(cleanUsername)}&password=${encodeURIComponent(values.password)}&client_id=${CLIENT_ID}&client_secret=${CLIENT_SECRET}`,
-        {
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-        },
-      );
+      const payload = new URLSearchParams({
+        grant_type: "password",
+        username: cleanData.username,
+        password: cleanData.password,
+        client_id: CLIENT_ID,
+        client_secret: CLIENT_SECRET,
+      });
 
-      cookies.save("token", res.data.access_token);
-      cookies.save("refresh_token", res.data.refresh_token);
+      const res = await Apis.post(endpoints["login"], payload, {
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+      });
+
+      cookies.save("token", res.data.access_token, {path: "/"});
+      cookies.save("refresh_token", res.data.refresh_token, {path: "/"});
+      cookies.remove("refreshToken", {path: "/"});
       const user = await authApis().get(endpoints["profile"]);
       console.log(user);
       dispatch({
@@ -129,6 +171,17 @@ const Login = () => {
               }
               rules={[
                 {required: true, message: "Vui lòng nhập tên đăng nhập!"},
+                {min: 3, message: "Tên đăng nhập phải có ít nhất 3 ký tự!"},
+                {
+                  validator: (_, value) =>
+                    value && value.trim() === ""
+                      ? Promise.reject(
+                          new Error(
+                            "Tên đăng nhập không được chỉ chứa khoảng trắng!",
+                          ),
+                        )
+                      : Promise.resolve(),
+                },
               ]}
               style={{marginBottom: 20}}
             >
@@ -155,7 +208,10 @@ const Login = () => {
                   PASSWORD
                 </span>
               }
-              rules={[{required: true, message: "Vui lòng nhập mật khẩu!"}]}
+              rules={[
+                {required: true, message: "Vui lòng nhập mật khẩu!"},
+                {min: 3, message: "Mật khẩu phải có ít nhất 3 ký tự!"},
+              ]}
               style={{marginBottom: 24}}
             >
               <Input.Password
@@ -191,7 +247,7 @@ const Login = () => {
 
           <div className="flex flex-col items-center gap-3">
             <Link
-              to="/forgot-password"
+              to="/register"
               style={{color: "#6b7280", fontSize: 13, fontWeight: 500}}
               className="hover:text-blue-500 transition-colors"
             >

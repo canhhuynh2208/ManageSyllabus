@@ -1,4 +1,4 @@
-import {Button, Form, Input, message, Modal, Space, Table} from "antd";
+import {Button, Form, message, Modal, Space, Table} from "antd";
 import {useEffect, useState} from "react";
 import {useNavigate} from "react-router-dom";
 import {authApis, endpoints} from "../../config/Apis";
@@ -9,25 +9,31 @@ import {
   DeleteOutlined,
   PlusOutlined,
   ArrowLeftOutlined,
+  SearchOutlined,
 } from "@ant-design/icons";
 
 const ProgrammeLearningOutcomeManagement = () => {
   const [plos, setPlos] = useState([]);
   const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [searchText, setSearchText] = useState("");
   const [loading, setLoading] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [form] = Form.useForm();
   const nav = useNavigate();
 
-  const loadPLOs = async () => {
+  const loadPLOs = async (currentPage = 1, query = "") => {
     try {
       setLoading(true);
-      const res = await authApis().get(
-        `${endpoints["programme-learning-outcomes"]}?page=${page}`,
-      );
+      let url = `${endpoints["programme-learning-outcomes"]}?page=${currentPage}`;
+      if (query.trim()) {
+        url += `&q=${encodeURIComponent(query.trim())}`;
+      }
+      const res = await authApis().get(url);
       if (res.status === 200) {
-        if (page === 1) setPlos(res.data.results);
-        else setPlos([...plos, ...res.data.results]);
+        setPlos(res.data.results || res.data || []);
+        setTotal(res.data.count || (res.data.results ? res.data.results.length : 0));
+        setPage(currentPage);
       }
     } catch (error) {
       console.log(error);
@@ -37,11 +43,22 @@ const ProgrammeLearningOutcomeManagement = () => {
   };
 
   useEffect(() => {
-    loadPLOs();
-  }, [page]);
+    const timer = setTimeout(() => {
+      loadPLOs(1, searchText);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
   const handleSave = async (rawValues) => {
     const values = cleanFormData(rawValues);
+    const cleanName = (values.name || "").trim().toLowerCase();
+    const isDuplicate = plos.some(
+      (item) => item.id !== values.id && (item.name || "").trim().toLowerCase() === cleanName
+    );
+    if (isDuplicate) {
+      return message.error(`Chuẩn đầu ra "${values.name}" đã tồn tại trong danh sách!`);
+    }
+
     try {
       if (values.id) {
         await authApis().patch(
@@ -76,15 +93,16 @@ const ProgrammeLearningOutcomeManagement = () => {
     {
       title: "ID",
       key: "index",
-      width: 80,
+      width: 70,
       render: (text, record, index) => index + 1,
     },
-    {title: "Tên PLO", dataIndex: "name", key: "name", width: 150},
-    {title: "Mô tả", dataIndex: "description", key: "description"},
+    {title: "Tên PLO", dataIndex: "name", key: "name", width: 160},
+    {title: "Mô tả", dataIndex: "description", key: "description", width: 380},
     {
       title: "Hành động",
       key: "action",
       width: 120,
+      fixed: "right",
       render: (_, record) => (
         <Space>
           <Button
@@ -108,7 +126,7 @@ const ProgrammeLearningOutcomeManagement = () => {
   ];
   return (
     <div className="bg-white p-6 rounded-xl shadow-sm">
-      <div className="flex justify-between items-center mb-4">
+      <div className="flex justify-between items-center mb-6">
         <div className="flex items-center gap-3">
           <Button
             type="text"
@@ -127,9 +145,20 @@ const ProgrammeLearningOutcomeManagement = () => {
             form.resetFields();
             setIsModalVisible(true);
           }}
+          className="h-9 px-4 rounded-lg"
         >
           Thêm PLO
         </Button>
+      </div>
+
+      <div className="mb-4 max-w-md">
+        <CleanInput
+          placeholder="Tìm kiếm chuẩn đầu ra (PLO)..."
+          prefix={<SearchOutlined className="text-gray-400" />}
+          allowClear
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+        />
       </div>
 
       <Table
@@ -137,17 +166,16 @@ const ProgrammeLearningOutcomeManagement = () => {
         columns={columns}
         rowKey="id"
         loading={loading}
-        pagination={false}
+        scroll={{x: 730}}
+        pagination={{
+          current: page,
+          pageSize: 10,
+          total: total,
+          showTotal: (t) => `Tổng cộng ${t} chuẩn đầu ra`,
+          showSizeChanger: false,
+          onChange: (p) => loadPLOs(p, searchText),
+        }}
       />
-      <div className="mt-4 flex justify-center">
-        <Button
-          type="primary"
-          loading={loading}
-          onClick={() => setPage(page + 1)}
-        >
-          Tải thêm
-        </Button>
-      </div>
 
       <Modal
         title={form.getFieldValue("id") ? "Sửa PLO" : "Thêm PLO"}
@@ -160,9 +188,15 @@ const ProgrammeLearningOutcomeManagement = () => {
           <Form.Item
             name="name"
             label="Tên PLO"
-            rules={[{required: true, message: "Vui lòng nhập tên PLO"}]}
+            rules={[
+              {required: true, message: "Vui lòng nhập tên PLO"},
+              {
+                pattern: /^[A-Za-z0-9._-]+$/,
+                message: "Tên PLO chỉ gồm chữ, số, dấu chấm, gạch nối hoặc gạch dưới (VD: PLO1, PLO1.1)",
+              },
+            ]}
           >
-            <CleanInput placeholder="VD: PLO1" />
+            <CleanInput placeholder="VD: PLO1 hoặc PLO1.1" />
           </Form.Item>
           <Form.Item
             name="description"

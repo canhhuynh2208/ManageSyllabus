@@ -1,50 +1,70 @@
 import React, {useEffect, useState} from "react";
-import {Table, Button, Modal, Form, Input, message, Space, Select} from "antd";
+import {Table, Button, Modal, Form, message, Space} from "antd";
 import {
   EditOutlined,
   DeleteOutlined,
   PlusOutlined,
   ArrowLeftOutlined,
+  SearchOutlined,
 } from "@ant-design/icons";
 import {authApis, endpoints} from "../../config/Apis";
 import {useNavigate} from "react-router-dom";
 import CleanInput from "../../components/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
+import LazySelect from "../../components/common/LazySelect";
 
 const MajorManagement = () => {
   const [faculties, setFaculties] = useState([]);
   const [majors, setMajors] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [facultyFilter, setFacultyFilter] = useState(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [form] = Form.useForm();
   const nav = useNavigate();
 
   const loadFaculties = async () => {
-    setLoading(true);
     try {
       const res = await authApis().get(endpoints["faculties"]);
-      setFaculties(res.data.results);
+      setFaculties(res.data.results || res.data || []);
     } catch (err) {
       message.error("Lỗi tải danh sách Khoa");
     }
-    setLoading(false);
   };
 
-  const loadMajors = async () => {
+  const loadMajors = async (currentPage = 1, query = "", faculty = null) => {
     setLoading(true);
     try {
-      const res = await authApis().get(endpoints["majors"]);
-      setMajors(res.data.results);
+      let url = `${endpoints["majors"]}?page=${currentPage}`;
+      if (query.trim()) {
+        url += `&q=${encodeURIComponent(query.trim())}`;
+      }
+      if (faculty) {
+        url += `&faculty=${faculty}`;
+      }
+      const res = await authApis().get(url);
+      setMajors(res.data.results || res.data || []);
+      setTotal(res.data.count || (res.data.results ? res.data.results.length : 0));
+      setPage(currentPage);
     } catch (err) {
       message.error("Lỗi tải danh sách chuyên ngành");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
-    loadMajors();
     loadFaculties();
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadMajors(1, searchText, facultyFilter);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchText, facultyFilter]);
 
   const handleSave = async (rawValues) => {
     const values = cleanFormData(rawValues);
@@ -87,19 +107,21 @@ const MajorManagement = () => {
   };
 
   const columns = [
-    {title: "ID", dataIndex: "id", key: "id", width: 80},
-    {title: "Tên môn học", dataIndex: "name", key: "name"},
-    {title: "Mã chuyên ngành", dataIndex: "code", key: "code"},
+    {title: "ID", dataIndex: "id", key: "id", width: 70},
+    {title: "Tên chuyên ngành", dataIndex: "name", key: "name", width: 220},
+    {title: "Mã chuyên ngành", dataIndex: "code", key: "code", width: 140},
     {
       title: "Khoa",
       dataIndex: "faculty",
       key: "faculty",
+      width: 180,
       render: (faculty) => (faculty ? faculty.name : "N/A"),
     },
     {
       title: "Hành động",
       key: "action",
-      width: 150,
+      width: 130,
+      fixed: "right",
       render: (_, record) => (
         <Space>
           <Button
@@ -127,7 +149,7 @@ const MajorManagement = () => {
 
   return (
     <div className="bg-white p-6 rounded-xl shadow-sm">
-      <div className="flex justify-between items-center mb-4">
+      <div className="flex justify-between items-center mb-6">
         <div className="flex items-center gap-3">
           <Button
             type="text"
@@ -146,9 +168,30 @@ const MajorManagement = () => {
             form.resetFields();
             setIsModalVisible(true);
           }}
+          className="h-9 px-4 rounded-lg"
         >
           Thêm chuyên ngành
         </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-4 mb-4">
+        <div className="max-w-md flex-1">
+          <CleanInput
+            placeholder="Tìm kiếm chuyên ngành theo tên..."
+            prefix={<SearchOutlined className="text-gray-400" />}
+            allowClear
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+          />
+        </div>
+        <LazySelect
+          endpoint={endpoints["faculties"]}
+          placeholder="Lọc theo Khoa"
+          allowClear
+          style={{width: 220}}
+          value={facultyFilter}
+          onChange={(val) => setFacultyFilter(val)}
+        />
       </div>
 
       <Table
@@ -156,6 +199,15 @@ const MajorManagement = () => {
         columns={columns}
         rowKey="id"
         loading={loading}
+        scroll={{x: 740}}
+        pagination={{
+          current: page,
+          pageSize: 10,
+          total: total,
+          showTotal: (t) => `Tổng cộng ${t} chuyên ngành`,
+          showSizeChanger: false,
+          onChange: (p) => loadMajors(p, searchText, facultyFilter),
+        }}
       />
 
       <Modal
@@ -171,9 +223,15 @@ const MajorManagement = () => {
           <Form.Item
             name="code"
             label="Mã chuyên ngành"
-            rules={[{required: true, message: "Vui lòng nhập mã chuyên ngành"}]}
+            rules={[
+              {required: true, message: "Vui lòng nhập mã chuyên ngành"},
+              {
+                pattern: /^[A-Z0-9_-]{2,20}$/,
+                message: "Mã chuyên ngành chỉ gồm chữ in hoa, số, gạch nối hoặc gạch dưới (2-20 ký tự)",
+              },
+            ]}
           >
-            <CleanInput placeholder="Nhập mã chuyên ngành" />
+            <CleanInput placeholder="VD: CNTT, KHMT, HTTT" />
           </Form.Item>
           <Form.Item
             name="name"
@@ -189,13 +247,10 @@ const MajorManagement = () => {
             label="Khoa"
             rules={[{required: true, message: "Vui lòng chọn khoa"}]}
           >
-            <Select placeholder="Chọn khoa">
-              {faculties.map((faculty) => (
-                <Select.Option key={faculty.id} value={faculty.id}>
-                  {faculty.name}
-                </Select.Option>
-              ))}
-            </Select>
+            <LazySelect
+              endpoint={endpoints["faculties"]}
+              placeholder="Chọn khoa"
+            />
           </Form.Item>
         </Form>
       </Modal>

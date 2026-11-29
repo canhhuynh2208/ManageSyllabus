@@ -23,8 +23,7 @@ import java.io.Serializable;
 @Table(name = "syllabuses_referencesubsection")
 @NamedQueries({
     @NamedQuery(name = "SyllabusesReferencesubsection.findAll", query = "SELECT s FROM SyllabusesReferencesubsection s"),
-    @NamedQuery(name = "SyllabusesReferencesubsection.findBySubsectionPtrId", query = "SELECT s FROM SyllabusesReferencesubsection s WHERE s.subsectionPtrId = :subsectionPtrId"),
-    @NamedQuery(name = "SyllabusesReferencesubsection.findByReferenceCode", query = "SELECT s FROM SyllabusesReferencesubsection s WHERE s.referenceCode = :referenceCode")})
+    @NamedQuery(name = "SyllabusesReferencesubsection.findBySubsectionPtrId", query = "SELECT s FROM SyllabusesReferencesubsection s WHERE s.subsectionPtrId = :subsectionPtrId")})
 public class SyllabusesReferencesubsection implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -32,9 +31,6 @@ public class SyllabusesReferencesubsection implements Serializable {
     @Basic(optional = false)
     @Column(name = "subsection_ptr_id")
     private Long subsectionPtrId;
-    @Basic(optional = false)
-    @Column(name = "reference_code")
-    private String referenceCode;
     @JoinColumn(name = "subsection_ptr_id", referencedColumnName = "id", insertable = false, updatable = false)
     @OneToOne(optional = false)
     private SyllabusesSubsection syllabusesSubsection;
@@ -46,25 +42,12 @@ public class SyllabusesReferencesubsection implements Serializable {
         this.subsectionPtrId = subsectionPtrId;
     }
 
-    public SyllabusesReferencesubsection(Long subsectionPtrId, String referenceCode) {
-        this.subsectionPtrId = subsectionPtrId;
-        this.referenceCode = referenceCode;
-    }
-
     public Long getSubsectionPtrId() {
         return subsectionPtrId;
     }
 
     public void setSubsectionPtrId(Long subsectionPtrId) {
         this.subsectionPtrId = subsectionPtrId;
-    }
-
-    public String getReferenceCode() {
-        return referenceCode;
-    }
-
-    public void setReferenceCode(String referenceCode) {
-        this.referenceCode = referenceCode;
     }
 
     public SyllabusesSubsection getSyllabusesSubsection() {

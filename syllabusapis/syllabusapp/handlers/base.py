@@ -1,4 +1,3 @@
-import math
 from rest_framework.utils import json
 
 from docx.enum.section import WD_ORIENT, WD_SECTION
@@ -208,14 +207,17 @@ class ReferenceRenderer(BaseSubSectionRenderer):
         handlers = {
             'credit': self._render_credit,
             'director': self._render_lecturer,
+            'lecturer_info': self._render_lecturer,
             'requirement_subject': self._render_requirement_subject,
             'learning_material': self._render_learning_material,
+            'objective_outcomes': self._render_objective_outcomes,
             'objectives_and_outcomes': self._render_objective_outcomes,
             'course_learning_outcomes': self._render_course_learning_outcomes,
             'assessment_method': self._render_assessment_method,
+            'teaching_sessions': self._render_teaching_schedule,
             'teaching_schedule': self._render_teaching_schedule
         }
-        handler = handlers.get(ref_sub.reference_code)
+        handler = handlers.get(ref_sub.code)
         if handler:
             handler(data, parent_paragraph)
 
@@ -274,7 +276,7 @@ class ReferenceRenderer(BaseSubSectionRenderer):
 
         for r_idx, req_type in enumerate(all_req_types):
             cells = table.rows[r_idx + 1].cells
-            self._write_cell(cells[0], f"{r_idx + 1}.", WD_ALIGN_PARAGRAPH.CENTER)
+            self._write_cell(cells[0], str(r_idx + 1), WD_ALIGN_PARAGRAPH.CENTER)
             p_name = self._write_cell(cells[1], f"{req_type}\n")
             p_code = self._write_cell(cells[2], h_align=WD_ALIGN_PARAGRAPH.CENTER)
 
@@ -522,6 +524,8 @@ class ReferenceRenderer(BaseSubSectionRenderer):
             r_idx = 4
             sum_self = sum_offline = sum_online = 0
 
+            from handlers.activity_utils import extract_session_activity
+
             for session in sessions:
                 cells = table.rows[r_idx].cells
                 self._write_cell(cells[0], str(session.get('session_no', '')), WD_ALIGN_PARAGRAPH.CENTER, font_size=10)
@@ -530,23 +534,21 @@ class ReferenceRenderer(BaseSubSectionRenderer):
                 clos = [str(c.get('position', c.get('id', ''))) for c in session.get('course_learning_outcomes', [])]
                 self._write_cell(cells[2], "\n".join(clos), WD_ALIGN_PARAGRAPH.CENTER, font_size=10)
 
-                self._write_cell(cells[3], session.get('self_study_activity', '').strip(), WD_ALIGN_PARAGRAPH.LEFT,
-                                 font_size=10)
-                sum_self += float(session.get('self_study_hours') or 0)
-                self._write_cell(cells[4], self._format_hours(session.get('self_study_hours')),
-                                 WD_ALIGN_PARAGRAPH.CENTER, font_size=10)
+                self_act, self_hrs = extract_session_activity(session, "self_study")
+                off_act, off_hrs = extract_session_activity(session, "offline")
+                on_act, on_hrs = extract_session_activity(session, "online")
 
-                self._write_cell(cells[5], session.get('offline_activity', '').strip(), WD_ALIGN_PARAGRAPH.LEFT,
-                                 font_size=10)
-                sum_offline += float(session.get('offline_hours') or 0)
-                self._write_cell(cells[6], self._format_hours(session.get('offline_hours')), WD_ALIGN_PARAGRAPH.CENTER,
-                                 font_size=10)
+                self._write_cell(cells[3], self_act, WD_ALIGN_PARAGRAPH.LEFT, font_size=10)
+                sum_self += self_hrs
+                self._write_cell(cells[4], self._format_hours(self_hrs), WD_ALIGN_PARAGRAPH.CENTER, font_size=10)
 
-                self._write_cell(cells[7], session.get('online_activity', '').strip(), WD_ALIGN_PARAGRAPH.LEFT,
-                                 font_size=10)
-                sum_online += float(session.get('online_hours') or 0)
-                self._write_cell(cells[8], self._format_hours(session.get('online_hours')), WD_ALIGN_PARAGRAPH.CENTER,
-                                 font_size=10)
+                self._write_cell(cells[5], off_act, WD_ALIGN_PARAGRAPH.LEFT, font_size=10)
+                sum_offline += off_hrs
+                self._write_cell(cells[6], self._format_hours(off_hrs), WD_ALIGN_PARAGRAPH.CENTER, font_size=10)
+
+                self._write_cell(cells[7], on_act, WD_ALIGN_PARAGRAPH.LEFT, font_size=10)
+                sum_online += on_hrs
+                self._write_cell(cells[8], self._format_hours(on_hrs), WD_ALIGN_PARAGRAPH.CENTER, font_size=10)
 
                 asmnts = [f"A{a.get('id', '')}.1" for a in session.get('assessments', [])]
                 self._write_cell(cells[9], "\n".join(asmnts), WD_ALIGN_PARAGRAPH.CENTER, font_size=10)

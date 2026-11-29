@@ -1,21 +1,27 @@
 import React, {useEffect, useState} from "react";
-import {Table, Button, Modal, Form, Input, message, Space, Select} from "antd";
+import {Table, Button, Modal, Form, message, Space, InputNumber} from "antd";
 import {
   EditOutlined,
   DeleteOutlined,
   InfoOutlined,
   PlusOutlined,
   ArrowLeftOutlined,
+  SearchOutlined,
 } from "@ant-design/icons";
 import {authApis, endpoints} from "../../config/Apis";
 import {useNavigate} from "react-router-dom";
 import CleanInput from "../../components/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
+import LazySelect from "../../components/common/LazySelect";
 
 const TrainingProgramManagement = () => {
   const [programs, setPrograms] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [majorFilter, setMajorFilter] = useState(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [form] = Form.useForm();
   const nav = useNavigate();
 
@@ -24,30 +30,58 @@ const TrainingProgramManagement = () => {
   const loadMajors = async () => {
     try {
       const res = await authApis().get(endpoints["majors"]);
-      setMajors(res.data.results);
+      setMajors(res.data.results || res.data || []);
     } catch (err) {
       message.error("Lỗi tải danh sách Chuyên ngành");
     }
   };
 
-  const loadPrograms = async () => {
+  const loadPrograms = async (currentPage = 1, query = "", major = null) => {
     setLoading(true);
     try {
-      const res = await authApis().get(endpoints["training-programs"]);
-      setPrograms(res.data.results);
+      let url = `${endpoints["training-programs"]}?page=${currentPage}`;
+      if (query.trim()) {
+        url += `&q=${encodeURIComponent(query.trim())}`;
+      }
+      if (major) {
+        url += `&major=${major}`;
+      }
+      const res = await authApis().get(url);
+      setPrograms(res.data.results || res.data || []);
+      setTotal(res.data.count || (res.data.results ? res.data.results.length : 0));
+      setPage(currentPage);
     } catch (err) {
       message.error("Lỗi tải danh sách CTDT");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
-    loadPrograms();
     loadMajors();
   }, []);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadPrograms(1, searchText, majorFilter);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchText, majorFilter]);
+
   const handleSave = async (rawValues) => {
     const values = cleanFormData(rawValues);
+    const isDuplicate = programs.some(
+      (p) =>
+        p.id !== values.id &&
+        (p.major?.id === values.major || p.major_id === values.major) &&
+        Number(p.academic_year) === Number(values.academic_year)
+    );
+    if (isDuplicate) {
+      return message.error(
+        `Chuyên ngành này đã có Chương trình đào tạo cho năm học ${values.academic_year}!`
+      );
+    }
+
     try {
       const selectedMajor = majors.find((m) => m.id === values.major);
 
@@ -87,25 +121,28 @@ const TrainingProgramManagement = () => {
   };
 
   const columns = [
-    {title: "ID", dataIndex: "id", key: "id", width: 80},
-    {title: "Tên chương trình", dataIndex: "name", key: "name"},
-    {title: "Năm học", dataIndex: "academic_year", key: "academic_year"},
+    {title: "ID", dataIndex: "id", key: "id", width: 70},
+    {title: "Tên chương trình", dataIndex: "name", key: "name", width: 240},
+    {title: "Năm học", dataIndex: "academic_year", key: "academic_year", width: 110},
     {
       title: "Chuyên ngành",
       dataIndex: "major",
       key: "major",
+      width: 180,
       render: (major) => (major ? major.name : "N/A"),
     },
     {
       title: "Khoa",
       key: "faculty",
+      width: 180,
       render: (_, record) =>
         record.major?.faculty?.name ? record.major.faculty.name : "N/A",
     },
     {
       title: "Hành động",
       key: "action",
-      width: 150,
+      width: 130,
+      fixed: "right",
       render: (_, record) => (
         <Space>
           <Button
@@ -141,7 +178,7 @@ const TrainingProgramManagement = () => {
 
   return (
     <div className="bg-white p-6 rounded-xl shadow-sm">
-      <div className="flex justify-between items-center mb-4">
+      <div className="flex justify-between items-center mb-6">
         <div className="flex items-center gap-3">
           <Button
             type="text"
@@ -160,9 +197,30 @@ const TrainingProgramManagement = () => {
             form.resetFields();
             setIsModalVisible(true);
           }}
+          className="h-9 px-4 rounded-lg"
         >
           Thêm CTĐT
         </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-4 mb-4">
+        <div className="max-w-md flex-1">
+          <CleanInput
+            placeholder="Tìm kiếm chương trình theo tên hoặc năm học..."
+            prefix={<SearchOutlined className="text-gray-400" />}
+            allowClear
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+          />
+        </div>
+        <LazySelect
+          endpoint={endpoints["majors"]}
+          placeholder="Lọc theo Chuyên ngành"
+          allowClear
+          style={{width: 250}}
+          value={majorFilter}
+          onChange={(val) => setMajorFilter(val)}
+        />
       </div>
 
       <Table
@@ -170,6 +228,15 @@ const TrainingProgramManagement = () => {
         columns={columns}
         rowKey="id"
         loading={loading}
+        scroll={{x: 910}}
+        pagination={{
+          current: page,
+          pageSize: 10,
+          total: total,
+          showTotal: (t) => `Tổng cộng ${t} chương trình đào tạo`,
+          showSizeChanger: false,
+          onChange: (p) => loadPrograms(p, searchText, majorFilter),
+        }}
       />
 
       <Modal
@@ -196,9 +263,22 @@ const TrainingProgramManagement = () => {
           <Form.Item
             name="academic_year"
             label="Năm học"
-            rules={[{required: true, message: "Vui lòng nhập năm học"}]}
+            rules={[
+              {required: true, message: "Vui lòng nhập năm học"},
+              {
+                type: "number",
+                min: 2000,
+                max: 2100,
+                message: "Năm học hợp lệ từ năm 2000 đến 2100",
+              },
+            ]}
           >
-            <Input type="number" placeholder="VD: 2024" />
+            <InputNumber
+              style={{width: "100%"}}
+              min={2000}
+              max={2100}
+              placeholder="VD: 2026"
+            />
           </Form.Item>
 
           <Form.Item
@@ -206,13 +286,11 @@ const TrainingProgramManagement = () => {
             label="Chuyên ngành"
             rules={[{required: true, message: "Vui lòng chọn chuyên ngành"}]}
           >
-            <Select placeholder="Chọn chuyên ngành">
-              {majors.map((m) => (
-                <Select.Option key={m.id} value={m.id}>
-                  {m.name} ({m.code})
-                </Select.Option>
-              ))}
-            </Select>
+            <LazySelect
+              endpoint={endpoints["majors"]}
+              placeholder="Chọn chuyên ngành"
+              labelField={(m) => `${m.name} (${m.code})`}
+            />
           </Form.Item>
 
           {!form.getFieldValue("id") && (
@@ -221,20 +299,11 @@ const TrainingProgramManagement = () => {
               label="Kế thừa đề cương từ CTĐT cũ (Tùy chọn)"
               tooltip="Nếu chọn, tất cả đề cương của CTĐT này sẽ được copy sang CTĐT mới"
             >
-              <Select
+              <LazySelect
+                endpoint={endpoints["training-programs"]}
                 placeholder="Chọn CTĐT muốn kế thừa"
-                allowClear
-                showSearch
-                optionFilterProp="children"
-              >
-                {programs
-                  .filter((p) => p.id !== form.getFieldValue("id"))
-                  .map((p) => (
-                    <Select.Option key={p.id} value={p.id}>
-                      {p.name} - {p.academic_year}
-                    </Select.Option>
-                  ))}
-              </Select>
+                labelField={(p) => `${p.name} - ${p.academic_year}`}
+              />
             </Form.Item>
           )}
         </Form>

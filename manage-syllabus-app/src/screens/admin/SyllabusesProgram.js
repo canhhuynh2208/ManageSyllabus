@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from "react";
+import React, {useCallback, useEffect, useRef, useState} from "react";
 import {useNavigate, useParams} from "react-router-dom";
 import {authApis, endpoints} from "../../config/Apis";
 import {
@@ -7,20 +7,25 @@ import {
   message,
   DatePicker,
   Tag,
-  Typography,
   Input,
   Modal,
   Space,
   Checkbox,
   Form,
-  Select,
+  Tooltip,
 } from "antd";
-import {ArrowLeftOutlined, PlusOutlined, SaveOutlined} from "@ant-design/icons";
+import {
+  ArrowLeftOutlined,
+  PlusOutlined,
+  SaveOutlined,
+  CheckCircleOutlined,
+  ClockCircleOutlined,
+  SearchOutlined,
+} from "@ant-design/icons";
 import dayjs from "dayjs";
-import {Option} from "antd/es/mentions";
+import LazySelect from "../../components/common/LazySelect";
 
 const {RangePicker} = DatePicker;
-const {Title} = Typography;
 
 const SyllabusesProgram = () => {
   const params = useParams();
@@ -30,7 +35,7 @@ const SyllabusesProgram = () => {
   const [loading, setLoading] = useState(false);
   const [syllabuses, setSyllabuses] = useState([]);
   const [page, setPage] = useState(1);
-  const [hasNext, setHasNext] = useState(false);
+  const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
   const [editingData, setEditingData] = useState({});
 
@@ -52,26 +57,7 @@ const SyllabusesProgram = () => {
   const [creating, setCreating] = useState(false);
   const [form] = Form.useForm();
 
-  const [subjects, setSubjects] = useState([]);
-  const [templates, setTemplates] = useState([]);
-  const [faculties, setFaculties] = useState([]);
-
-  const loadReferenceData = async () => {
-    try {
-      const [subRes, tplRes, facRes] = await Promise.all([
-        authApis().get(endpoints["subjects"]),
-        authApis().get(endpoints["templates"]),
-        authApis().get(endpoints["faculties"]),
-      ]);
-      setSubjects(subRes.data.results || subRes.data);
-      setTemplates(tplRes.data.results || tplRes.data);
-      setFaculties(facRes.data.results || facRes.data);
-    } catch (error) {
-      message.error("Lỗi khi tải dữ liệu tham chiếu (Môn học, Mẫu, Khoa)");
-    }
-  };
-
-  const loadLecturers = async () => {
+  const loadLecturers = useCallback(async () => {
     try {
       setLoading(true);
       let url = `${endpoints["lecturers"]}?page=${lecturerPage}`;
@@ -79,7 +65,7 @@ const SyllabusesProgram = () => {
       const res = await authApis().get(url);
       if (res.status === 200) {
         if (lecturerPage === 1) setLecturers(res.data.results);
-        else setLecturers([...lecturers, ...res.data.results]);
+        else setLecturers((prev) => [...prev, ...res.data.results]);
         setHasNextLecturer(res.data.next !== null);
       }
     } catch (error) {
@@ -88,40 +74,39 @@ const SyllabusesProgram = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [lecturerPage, lecturerQ]);
 
-  const loadSyllabuses = async () => {
+  const loadSyllabuses = useCallback(async (targetPage = page, query = q) => {
     try {
       setLoading(true);
-      let url = `${endpoints["syllabuses-programs"](programId)}?page=${page}`;
-      if (q) url += `&q=${q}`;
+      let url = `${endpoints["syllabuses-programs"](programId)}?page=${targetPage}`;
+      if (query.trim()) url += `&q=${encodeURIComponent(query.trim())}`;
 
       const res = await authApis().get(url);
       if (res.status === 200) {
-        if (page === 1) setSyllabuses(res.data.results);
-        else setSyllabuses([...syllabuses, ...res.data.results]);
-        setHasNext(res.data.next !== null);
+        setSyllabuses(res.data.results || res.data || []);
+        setTotal(res.data.count || (res.data.results ? res.data.results.length : 0));
       }
     } catch (error) {
       console.error(error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [programId, page, q]);
 
   useEffect(() => {
     let timer = setTimeout(() => {
       loadLecturers();
     }, 500);
     return () => clearTimeout(timer);
-  }, [lecturerPage, lecturerQ]);
+  }, [loadLecturers]);
 
   useEffect(() => {
     let timer = setTimeout(() => {
       loadSyllabuses();
     }, 500);
     return () => clearTimeout(timer);
-  }, [page, q]);
+  }, [loadSyllabuses]);
 
   useEffect(() => {
     setPage(1);
@@ -130,10 +115,6 @@ const SyllabusesProgram = () => {
   useEffect(() => {
     setLecturerPage(1);
   }, [lecturerQ]);
-
-  const loadMore = async () => {
-    setPage(page + 1);
-  };
 
   const handleFieldChange = (id, field, value) => {
     setEditingData((prev) => ({
@@ -160,6 +141,14 @@ const SyllabusesProgram = () => {
       const payload = {};
       if (changes.lecturer_id) payload.lecturer_id = changes.lecturer_id;
       if (changes.dates && changes.dates.length === 2) {
+        if (changes.dates[1].isBefore(dayjs())) {
+          return message.error("Hạn kết thúc không được nằm trong quá khứ!");
+        }
+        if (changes.dates[1].diff(changes.dates[0], "day") < 3) {
+          return message.error(
+            "Thời hạn kết thúc phải cách thời gian bắt đầu tối thiểu 3 ngày theo quy định BR-03!",
+          );
+        }
         payload.start_date_edition = changes.dates[0].format(
           "YYYY-MM-DDTHH:mm:ss",
         );
@@ -186,11 +175,30 @@ const SyllabusesProgram = () => {
   };
 
   const openCreateModal = () => {
-    loadReferenceData();
     setIsCreateModalOpen(true);
   };
 
   const handleCreateSyllabus = async (values) => {
+    const isSubjectDuplicate = syllabuses.some(
+      (s) => s.subject_id === values.subject_obj || s.subject?.id === values.subject_obj,
+    );
+    if (isSubjectDuplicate) {
+      return message.error("Môn học này đã có đề cương trong chương trình đào tạo hiện tại!");
+    }
+
+    const assignedLecturer = lecturers.find(
+      (l) => l.user_id === values.lecturer_obj || l.id === values.lecturer_obj,
+    );
+    if (
+      assignedLecturer?.faculty_id &&
+      values.faculty_obj &&
+      assignedLecturer.faculty_id !== values.faculty_obj
+    ) {
+      message.warning(
+        "Lưu ý: Giảng viên được phân công thuộc Khoa khác với Khoa quản lý môn học này (Phân công liên khoa).",
+      );
+    }
+
     setCreating(true);
     try {
       const payload = {
@@ -255,6 +263,16 @@ const SyllabusesProgram = () => {
     if (!bulkDates || bulkDates.length < 2)
       return message.warning("Vui lòng chọn ngày");
 
+    if (bulkDates[1].isBefore(dayjs())) {
+      return message.error("Hạn kết thúc không được nằm trong quá khứ!");
+    }
+
+    if (bulkDates[1].diff(bulkDates[0], "day") < 3) {
+      return message.error(
+        "Thời hạn kết thúc phải cách thời gian bắt đầu tối thiểu 3 ngày theo quy định BR-03!",
+      );
+    }
+
     let finalIds = selectedRowKeys;
     if (!overwrite) {
       finalIds = selectedRowKeys.filter((id) => {
@@ -295,6 +313,7 @@ const SyllabusesProgram = () => {
     {title: "ID", dataIndex: "id", width: 60},
     {
       title: "Tên Đề Cương",
+      width: 260,
       render: (_, record) => (
         <div>
           <div className="font-semibold text-blue-600">{record.name}</div>
@@ -305,20 +324,26 @@ const SyllabusesProgram = () => {
     {
       title: "Trạng thái",
       dataIndex: "status",
-      width: 120,
-      render: (status) => (
-        <Tag
-          color={
-            status === "Approved"
-              ? "green"
-              : status === "Pending"
-                ? "blue"
-                : "orange"
-          }
-        >
-          {status || "Draft"}
-        </Tag>
-      ),
+      width: 150,
+      render: (status, record) => {
+        const isApproved = (status === "Approved" || record?.is_approved) && record?.approved_by;
+        if (isApproved) {
+          const approverInfo = record?.approved_by_name
+            ? `Được phê duyệt bởi ${record.approved_by_name}${record.approved_date ? ` lúc ${record.approved_date}` : ""}`
+            : "Đề cương đã được phê duyệt";
+          return (
+            <Tooltip title={approverInfo}>
+              <Tag color="green" icon={<CheckCircleOutlined />}>
+                Đã phê duyệt
+              </Tag>
+            </Tooltip>
+          );
+        }
+        if (status === "Submitted") {
+          return <Tag color="blue" icon={<ClockCircleOutlined />}>Chờ phê duyệt</Tag>;
+        }
+        return <Tag color="orange" icon={<ClockCircleOutlined />}>Bản nháp</Tag>;
+      },
     },
     {
       title: "Giảng viên phụ trách",
@@ -399,31 +424,37 @@ const SyllabusesProgram = () => {
 
   return (
     <div className="bg-white p-6 rounded-xl shadow-sm min-h-screen">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-4">
+      <div className="flex justify-between items-center mb-6">
+        <div className="flex items-center gap-3">
           <Button
             type="text"
-            icon={<ArrowLeftOutlined />}
-            onClick={() => nav(-1)}
+            icon={<ArrowLeftOutlined className="text-lg" />}
+            onClick={() => nav("/admin/training-programs")}
+            className="text-gray-500 hover:text-blue-600 hover:bg-blue-50"
           />
-          <Title level={4} className="!m-0">
+          <h2 className="text-xl font-bold text-gray-700 m-0">
             Phân công biên soạn - CTĐT #{programId}
-          </Title>
+          </h2>
         </div>
 
-        <Input
-          placeholder="Tìm kiếm theo tên đề cương..."
-          allowClear
-          onChange={(e) => setQ(e.target.value)}
-          style={{width: 300}}
-        />
         <Button
           type="primary"
           icon={<PlusOutlined />}
           onClick={openCreateModal}
+          className="h-9 px-4 rounded-lg"
         >
           Thêm đề cương
         </Button>
+      </div>
+
+      <div className="mb-4 max-w-md">
+        <Input
+          placeholder="Tìm kiếm theo tên đề cương..."
+          prefix={<SearchOutlined className="text-gray-400" />}
+          allowClear
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
       </div>
 
       {selectedRowKeys.length > 0 && (
@@ -448,19 +479,21 @@ const SyllabusesProgram = () => {
         columns={columns}
         dataSource={syllabuses}
         rowKey="id"
-        loading={loading && page === 1}
-        pagination={false}
+        loading={loading}
+        pagination={{
+          current: page,
+          pageSize: 10,
+          total: total,
+          showTotal: (t) => `Tổng cộng ${t} đề cương`,
+          showSizeChanger: false,
+          onChange: (p) => {
+            setPage(p);
+            loadSyllabuses(p, q);
+          },
+        }}
         bordered
         scroll={{x: "max-content"}}
       />
-
-      {hasNext && (
-        <div className="mt-4 flex justify-center">
-          <Button type="default" onClick={loadMore} loading={loading}>
-            Tải thêm đề cương
-          </Button>
-        </div>
-      )}
       <Modal
         title="Tạo đề cương mới"
         open={isCreateModalOpen}
@@ -485,21 +518,11 @@ const SyllabusesProgram = () => {
             name="subject_obj"
             rules={[{required: true, message: "Vui lòng chọn môn học!"}]}
           >
-            <Select
-              showSearch
+            <LazySelect
+              endpoint={endpoints["subjects"]}
               placeholder="Chọn môn học"
-              filterOption={(input, option) =>
-                (option?.children ?? "")
-                  .toLowerCase()
-                  .includes(input.toLowerCase())
-              }
-            >
-              {subjects.map((sub) => (
-                <Option key={sub.id} value={sub.id}>
-                  {sub.name} - {sub.code}
-                </Option>
-              ))}
-            </Select>
+              labelField={(sub) => `${sub.name} - ${sub.code}`}
+            />
           </Form.Item>
 
           <Form.Item
@@ -507,13 +530,11 @@ const SyllabusesProgram = () => {
             name="template_obj"
             rules={[{required: true, message: "Vui lòng chọn mẫu đề cương!"}]}
           >
-            <Select placeholder="Chọn mẫu đề cương">
-              {templates.map((tpl) => (
-                <Option key={tpl.id} value={tpl.id}>
-                  {tpl.name} (v{tpl.version})
-                </Option>
-              ))}
-            </Select>
+            <LazySelect
+              endpoint={endpoints["templates"]}
+              placeholder="Chọn mẫu đề cương"
+              labelField={(tpl) => `${tpl.name} (v${tpl.version})`}
+            />
           </Form.Item>
 
           <Form.Item
@@ -521,13 +542,10 @@ const SyllabusesProgram = () => {
             name="faculty_obj"
             rules={[{required: true, message: "Vui lòng chọn khoa!"}]}
           >
-            <Select placeholder="Chọn khoa">
-              {faculties.map((fac) => (
-                <Option key={fac.id} value={fac.id}>
-                  {fac.name}
-                </Option>
-              ))}
-            </Select>
+            <LazySelect
+              endpoint={endpoints["faculties"]}
+              placeholder="Chọn khoa"
+            />
           </Form.Item>
 
           <Form.Item
@@ -535,21 +553,14 @@ const SyllabusesProgram = () => {
             name="lecturer_obj"
             rules={[{required: true, message: "Vui lòng chọn giảng viên!"}]}
           >
-            <Select
-              showSearch
+            <LazySelect
+              endpoint={endpoints["lecturers"]}
               placeholder="Chọn giảng viên"
-              filterOption={(input, option) =>
-                (option?.children ?? "")
-                  .toLowerCase()
-                  .includes(input.toLowerCase())
+              labelField={(lec) =>
+                `${lec.last_name || ""} ${lec.first_name || ""}`.trim() ||
+                lec.name
               }
-            >
-              {lecturers.map((lec) => (
-                <Option key={lec.id} value={lec.id}>
-                  {lec.last_name} {lec.first_name}
-                </Option>
-              ))}
-            </Select>
+            />
           </Form.Item>
 
           <Form.Item className="text-right mb-0">
@@ -577,6 +588,7 @@ const SyllabusesProgram = () => {
             <RangePicker
               className="w-full"
               showTime
+              disabledDate={(current) => current && current < dayjs().startOf("day")}
               onChange={(dates) => setBulkDates(dates)}
             />
           </div>

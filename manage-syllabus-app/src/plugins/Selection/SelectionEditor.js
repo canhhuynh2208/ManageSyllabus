@@ -4,28 +4,33 @@ import {MySelectionDataContext} from "../../config/contexts/MyContext";
 import UpdateRequireWrapper from "../../components/wrapper/UpdateRequireWrapper";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
 
+const EMPTY_ARRAY = [];
+
 const SelectionEditor = ({item, basePath}) => {
   const {selectionDictionary, isDictLoading} = useContext(
     MySelectionDataContext,
   );
   const optionsForThisSelect =
-    selectionDictionary[item.attribute_group_id] || [];
-  // console.log("Trạng thái update:", item.requires_update);
+    selectionDictionary[item.attribute_group_id] || EMPTY_ARRAY;
+
   const selectedValues = useSyllabusStore(
-    (state) => state.localBlocks[item.code]?.data?.selected_values ?? [],
+    (state) => state.localBlocks[item.code]?.data?.selected_values || EMPTY_ARRAY,
+  );
+  const requiresUpdate = useSyllabusStore(
+    (state) => Boolean(state.localBlocks[item.code]?.data?.requires_update ?? item.requires_update),
   );
 
   const updateLocalBlock = useSyllabusStore((state) => state.updateLocalBlock);
   const currentVal = Array.isArray(selectedValues)
     ? selectedValues.map((v) => (typeof v === "object" ? v.id : v))
-    : [];
+    : EMPTY_ARRAY;
 
   const handleChange = (selectedIds) => {
     const formattedValues = (selectedIds || []).map((id) => ({id}));
     updateLocalBlock(item.code, {selected_values: formattedValues});
   };
   return (
-    <UpdateRequireWrapper isRequired={item.requires_update}>
+    <UpdateRequireWrapper isRequired={requiresUpdate}>
       <Form.Item
         name={[...basePath, "selected_values"]}
         style={{marginBottom: 0}}
@@ -36,6 +41,7 @@ const SelectionEditor = ({item, basePath}) => {
       >
         <Select
           mode="multiple"
+          maxTagCount="responsive"
           placeholder={item.place_holder || "Vui lòng chọn..."}
           style={{width: "100%"}}
           options={optionsForThisSelect}

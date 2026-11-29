@@ -1,8 +1,9 @@
 import React, {useState, useRef, useEffect, memo} from "react";
 import {AutoComplete, Button, message} from "antd";
 import {PlusOutlined, BookOutlined, CloseOutlined} from "@ant-design/icons";
-import Apis, {authApis, endpoints} from "../../config/Apis";
+import {authApis, endpoints} from "../../config/Apis";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
+import MySpinner from "../../components/MySpinner";
 
 const EMPTY_ARRAY = [];
 
@@ -38,16 +39,9 @@ const MaterialTagItem = ({
       }
 
       const currentVal = (latestNameRef.current || "").trim();
-      console.log(">>> [CONFIRM CHECK]:", {
-        currentVal,
-        materialPropName: material.name,
-      });
-
       if (currentVal !== "") {
-        console.log("    -> Giữ tài liệu, đóng chế độ edit.");
         setIsEditing(false);
       } else {
-        console.warn("    -> Tên rỗng, xóa tài liệu khỏi danh sách!");
         onRemove();
       }
     }, 200);
@@ -85,8 +79,21 @@ const MaterialTagItem = ({
         value={material.name || ""}
         onSearch={onSearch}
         onPopupScroll={onPopupScroll}
+        dropdownRender={(menu) => (
+          <>
+            {menu}
+            {loading && materialOptions.length > 0 && (
+              <div className="py-2 flex justify-center border-t border-gray-100 bg-white">
+                <MySpinner
+                  fullScreen={false}
+                  size="small"
+                  message="Đang tải thêm..."
+                />
+              </div>
+            )}
+          </>
+        )}
         onChange={(val) => {
-          console.log(">>> [AUTOCOMPLETE ON_CHANGE]:", val);
           latestNameRef.current = val;
           const matched = materialOptions.find((opt) => opt.value === val);
           onChangeMaterial({
@@ -96,7 +103,6 @@ const MaterialTagItem = ({
           });
         }}
         onSelect={(val, option) => {
-          console.log(">>> [AUTOCOMPLETE ON_SELECT]:", {val, option});
           isSelectingRef.current = true;
           latestNameRef.current = val;
           onChangeMaterial({
@@ -107,11 +113,22 @@ const MaterialTagItem = ({
           setIsEditing(false);
         }}
         onBlur={() => {
-          console.log(">>> [AUTOCOMPLETE ON_BLUR TRIGGERED]");
           onConfirm();
         }}
         className="w-[220px] text-[13px]"
-        notFoundContent={loading ? "Đang tìm..." : "Gõ để tạo sách mới"}
+        notFoundContent={
+          loading ? (
+            <MySpinner
+              fullScreen={false}
+              size="small"
+              message="Đang tải dữ liệu..."
+            />
+          ) : (
+            <div className="py-2 text-center text-gray-400 text-xs">
+              Gõ để tạo sách mới
+            </div>
+          )
+        }
       />
       <Button
         type="text"
@@ -135,6 +152,8 @@ const LearningMaterialEditor = ({item, basePath}) => {
       state.localBlocks[item.code]?.data?.reference_data || EMPTY_ARRAY,
   );
   const updateLocalBlock = useSyllabusStore((state) => state.updateLocalBlock);
+  const labelOverrides = useSyllabusStore((state) => state.labelOverrides) || {};
+  const labels = labelOverrides.learning_material || {};
 
   const [materialOptions, setMaterialOptions] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -148,7 +167,7 @@ const LearningMaterialEditor = ({item, basePath}) => {
   useEffect(() => {
     const loadTypeOptions = async () => {
       try {
-        const res = await Apis.get(endpoints["type-materials"]);
+        const res = await authApis().get(endpoints["type-materials"]);
         setMaterialTypeOptions(res.data || []);
       } catch (error) {
         console.error("Lỗi tải loại tài liệu:", error);
@@ -162,6 +181,7 @@ const LearningMaterialEditor = ({item, basePath}) => {
     const loadMaterials = async () => {
       try {
         setLoading(true);
+        const startTime = Date.now();
         let url = `${endpoints["learning-materials"]}?page=${page}`;
         if (q) url += `&q=${q}`;
 
@@ -171,6 +191,12 @@ const LearningMaterialEditor = ({item, basePath}) => {
             value: mat.name,
             id: mat.id,
           }));
+
+          const elapsed = Date.now() - startTime;
+          const remainingDelay = Math.max(0, 500 - elapsed);
+          if (remainingDelay > 0) {
+            await new Promise((r) => setTimeout(r, remainingDelay));
+          }
 
           setHasNext(res.data.next != null);
           if (page === 1) setMaterialOptions(newData);
@@ -210,7 +236,6 @@ const LearningMaterialEditor = ({item, basePath}) => {
       name: "",
       type_material: {id: matType.id, name: matType.name},
     };
-    console.log(">>> [STORE ADD MATERIAL]:", newItem);
     updateLocalBlock(item.code, {
       reference_data: [...currentList, newItem],
     });
@@ -221,10 +246,6 @@ const LearningMaterialEditor = ({item, basePath}) => {
       useSyllabusStore.getState().localBlocks[item.code]?.data
         ?.reference_data || [];
     const nextData = [...currentList];
-    console.log(
-      ">>> [STORE UPDATE MATERIAL AT INDEX " + globalIndex + "]:",
-      updatedMaterial,
-    );
     nextData[globalIndex] = updatedMaterial;
     updateLocalBlock(item.code, {reference_data: nextData});
   };
@@ -233,7 +254,6 @@ const LearningMaterialEditor = ({item, basePath}) => {
     const currentList =
       useSyllabusStore.getState().localBlocks[item.code]?.data
         ?.reference_data || [];
-    console.log(">>> [STORE REMOVE MATERIAL AT INDEX " + globalIndex + "]");
     const nextData = currentList.filter((_, idx) => idx !== globalIndex);
     updateLocalBlock(item.code, {reference_data: nextData});
   };
@@ -258,7 +278,7 @@ const LearningMaterialEditor = ({item, basePath}) => {
           >
             <div className="px-4 py-2 border-b border-gray-100 bg-gray-50/80">
               <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
-                {matType.name}
+                {labels.col_type ? `${labels.col_type}: ${matType.name}` : matType.name}
               </span>
             </div>
 

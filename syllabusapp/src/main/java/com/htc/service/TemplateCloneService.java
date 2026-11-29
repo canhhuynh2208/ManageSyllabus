@@ -74,6 +74,12 @@ public class TemplateCloneService {
         SyllabusesTemplatesyllabus currentTemplate = this.templateRepo.findById(templateId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy Template hiện tại"));
         currentTemplate.setIsActive(true);
+        this.templateRepo.save(currentTemplate);
+
+        if (currentTemplate.getParentId() == null) {
+            return;
+        }
+
         SyllabusesTemplatesyllabus oldTemplate = this.templateRepo.findById(currentTemplate.getParentId().getId())
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy Template cũ"));
 
@@ -87,12 +93,13 @@ public class TemplateCloneService {
             newSyllabus.setStartDateEdition(new Date());
             newSyllabus.setEndDateEdition(new Date());
             newSyllabus.setEditDate("Ban hành mẫu mới");
-            newSyllabus.setStatus("Active");
+            newSyllabus.setStatus("Draft");
             newSyllabus.setTemplateId(currentTemplate);
             newSyllabus.setSubjectId(oldSyllabus.getSubjectId());
             newSyllabus.setLecturerId(oldSyllabus.getLecturerId());
             newSyllabus.setFacultyId(oldSyllabus.getFacultyId());
             newSyllabus.setVersion(currentTemplate.getVersion());
+            newSyllabus.setRevision(oldSyllabus.getRevision() != null ? oldSyllabus.getRevision() : 1);
             newSyllabus = this.syllabusRepo.save(newSyllabus);
 
             if (oldSyllabus.getSyllabusesTrainingprogramsyllabusSet() != null) {
@@ -179,7 +186,7 @@ public class TemplateCloneService {
                         if (isCustom) {
                             CustomSubSectionStrategy strategy = customSubRegistry.get(oldSub.getType());
                             if (strategy != null) {
-                                strategy.cloneData(oldSub.getId(), newSub);
+                                strategy.cloneData(oldSub.getId(), newTplSub.getId(), newSub);
                             }
                         } else {
                             ReferencePlugin plugin = pluginRegistry.get(oldSub.getCode());

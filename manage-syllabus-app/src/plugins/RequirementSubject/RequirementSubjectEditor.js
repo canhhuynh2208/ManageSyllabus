@@ -1,8 +1,10 @@
-import React, {useState, useEffect, useRef, memo} from "react";
-import {Select, Button, message} from "antd";
+import React, {useState, useEffect, memo} from "react";
+import {Button, Input, message} from "antd";
 import {PlusOutlined, BookOutlined, CloseOutlined} from "@ant-design/icons";
 import {AppServices} from "../../services/AppServices";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
+import {endpoints} from "../../config/Apis";
+import LazySelect from "../../components/common/LazySelect";
 
 const EMPTY_ARRAY = [];
 
@@ -33,77 +35,25 @@ const SubjectBadge = ({item, onRemove}) => {
 };
 
 const SubjectSearchTag = ({onSelect, onCancel}) => {
-  const [subjectsList, setSubjectsList] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-  const [hasNext, setHasNext] = useState(false);
-  const [q, setQ] = useState("");
-  const searchTimeoutRef = useRef(null);
-
-  const fetchSubjects = async () => {
-    try {
-      setLoading(true);
-      const res = await AppServices.getSubjects(page, q);
-      if (res.status === 200) {
-        const newData = res.data.results || res.data || [];
-        setHasNext(res.data.next != null);
-        if (page === 1) setSubjectsList(newData);
-        else setSubjectsList((prev) => [...prev, ...newData]);
-      }
-    } catch (error) {
-      console.error("Lỗi tải môn học:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const timer = setTimeout(() => fetchSubjects(), 300);
-    return () => clearTimeout(timer);
-  }, [page, q]);
-
-  const handleSearch = (keyword) => {
-    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-    searchTimeoutRef.current = setTimeout(() => {
-      setQ(keyword);
-      setPage(1);
-    }, 300);
-  };
-
-  const handlePopupScroll = (e) => {
-    const {target} = e;
-    if (target.scrollTop + target.offsetHeight >= target.scrollHeight - 10) {
-      if (hasNext && !loading) setPage((prev) => prev + 1);
-    }
-  };
-
   return (
     <div className="flex items-center bg-white border border-blue-400 rounded-full pl-3 pr-1 h-8 shadow-sm">
-      <Select
-        showSearch
+      <LazySelect
+        endpoint={endpoints["subjects"]}
         autoFocus
         defaultOpen
         bordered={false}
         placeholder="Tìm môn..."
-        filterOption={false}
-        loading={loading}
-        onSearch={handleSearch}
-        onPopupScroll={handlePopupScroll}
         style={{width: 180}}
         className="text-[13px]"
+        labelField={(sub) => `${sub.code} - ${sub.name}`}
         onChange={(val, opt) => {
+          const raw = opt?.raw || {};
           onSelect({
-            subject_id: opt.value,
-            subject_name: opt.subjectName,
-            subject_code: opt.subjectCode,
+            subject_id: val,
+            subject_name: raw.name || opt?.label,
+            subject_code: raw.code,
           });
         }}
-        options={subjectsList.map((sub) => ({
-          label: `${sub.code} - ${sub.name}`,
-          value: sub.id,
-          subjectName: sub.name,
-          subjectCode: sub.code,
-        }))}
       />
       <Button
         type="text"
@@ -178,6 +128,13 @@ const RequirementSubjectEditor = ({item, basePath}) => {
       state.localBlocks[item.code]?.data?.reference_data || EMPTY_ARRAY,
   );
   const updateLocalBlock = useSyllabusStore((state) => state.updateLocalBlock);
+  const customColumns = useSyllabusStore((state) => state.customColumns) || [];
+  const customValues = useSyllabusStore((state) => state.customValues) || {};
+  const updateCustomValue = useSyllabusStore((state) => state.updateCustomValue);
+
+  const reqCustomCols = customColumns.filter(
+    (col) => col.table_code === "requirement_subject" && col.is_active !== false,
+  );
 
   useEffect(() => {
     const loadTypes = async () => {
@@ -192,6 +149,13 @@ const RequirementSubjectEditor = ({item, basePath}) => {
   }, []);
 
   const handleAddSubject = (reqType, selectedSub) => {
+    const currentSyllabus = useSyllabusStore.getState().currentSyllabus;
+    const currentSubjectId = currentSyllabus?.subject?.id;
+    if (currentSubjectId && String(currentSubjectId) === String(selectedSub.subject_id)) {
+      message.error("Môn học không thể là môn điều kiện của chính nó!");
+      return;
+    }
+
     const currentList =
       useSyllabusStore.getState().localBlocks[item.code]?.data
         ?.reference_data || [];
@@ -224,10 +188,7 @@ const RequirementSubjectEditor = ({item, basePath}) => {
   };
 
   const handleRemoveSubject = (targetId, reqTypeId) => {
-    if (targetId === undefined || targetId === null) {
-      console.warn("    [CẢNH BÁO] targetId bị null hoặc undefined, bỏ qua!");
-      return;
-    }
+    if (targetId === undefined || targetId === null) return;
 
     const currentList =
       useSyllabusStore.getState().localBlocks[item.code]?.data
@@ -270,6 +231,32 @@ const RequirementSubjectEditor = ({item, basePath}) => {
           />
         );
       })}
+
+      {reqCustomCols.length > 0 && (
+        <div className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+          <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
+            Thông tin bổ sung
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {reqCustomCols.map((col) => {
+              const val = customValues[col.id] ?? col.default_value ?? "";
+              return (
+                <div key={col.id}>
+                  <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+                    {col.column_label}
+                  </div>
+                  <Input
+                    placeholder={`Nhập ${col.column_label}...`}
+                    className="w-full rounded-md text-sm font-normal text-gray-700"
+                    value={val}
+                    onChange={(e) => updateCustomValue(col.id, e.target.value)}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

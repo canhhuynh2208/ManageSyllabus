@@ -2,15 +2,42 @@ import django_filters
 from django.db.models import Q, Value, CharField
 from django.db.models.functions import Concat
 
-from syllabuses.models import Syllabus, Subject, LearningMaterial, User, Lecturer
+from syllabuses.models import (
+    Faculty,
+    LearningMaterial,
+    Lecturer,
+    Major,
+    ProgrammeLearningOutcome,
+    Subject,
+    Syllabus,
+    TemplateSyllabus,
+    TrainingProgram,
+    User,
+)
 
 
 class SyllabusFilter(django_filters.FilterSet):
-    q = django_filters.CharFilter(field_name='name', lookup_expr='icontains')
+    q = django_filters.CharFilter(method="custom_search")
+    status = django_filters.CharFilter(field_name='status', lookup_expr='iexact')
+    training_program = django_filters.NumberFilter(field_name='training_programs__id', distinct=True)
+    subject = django_filters.NumberFilter(field_name='subject__id')
+    lecturer = django_filters.NumberFilter(field_name='lecturer__id')
+    lecturer_user = django_filters.NumberFilter(field_name='lecturer__user__id')
 
     class Meta:
         model = Syllabus
-        fields = ['faculty', 'subject']
+        fields = ['faculty', 'subject', 'status', 'training_program', 'lecturer', 'lecturer_user', 'q']
+
+    def custom_search(self, queryset, name, value):
+        if not value:
+            return queryset
+        return queryset.filter(
+            Q(name__icontains=value) |
+            Q(subject__name__icontains=value) |
+            Q(subject__code__icontains=value) |
+            Q(lecturer__user__first_name__icontains=value) |
+            Q(lecturer__user__last_name__icontains=value)
+        )
 
 class LecturerFilter(django_filters.FilterSet):
     q = django_filters.CharFilter(method="custom_search")
@@ -33,10 +60,12 @@ class LecturerFilter(django_filters.FilterSet):
 
 class UserFilter(django_filters.FilterSet):
     q = django_filters.CharFilter(method='custom_search')
+    user_role = django_filters.ChoiceFilter(choices=User.UserRole.choices)
+    is_active = django_filters.BooleanFilter(field_name='is_active')
 
     class Meta:
         model = User
-        fields = ['q']
+        fields = ['q', 'user_role', 'is_active']
 
     def custom_search(self, queryset, name, value):
         return queryset.annotate(
@@ -69,3 +98,77 @@ class LearningMaterialsFilter(django_filters.FilterSet):
     class Meta:
         model = LearningMaterial
         fields = ['q']
+
+
+class FacultyFilter(django_filters.FilterSet):
+    q = django_filters.CharFilter(method="custom_search")
+
+    class Meta:
+        model = Faculty
+        fields = ["q"]
+
+    def custom_search(self, queryset, name, value):
+        if not value:
+            return queryset
+        return queryset.filter(name__icontains=value)
+
+
+class MajorFilter(django_filters.FilterSet):
+    q = django_filters.CharFilter(method="custom_search")
+    faculty = django_filters.NumberFilter(field_name="faculty__id")
+
+    class Meta:
+        model = Major
+        fields = ["q", "faculty"]
+
+    def custom_search(self, queryset, name, value):
+        if not value:
+            return queryset
+        return queryset.filter(name__icontains=value)
+
+
+class TrainingProgramFilter(django_filters.FilterSet):
+    q = django_filters.CharFilter(method="custom_search")
+    major = django_filters.NumberFilter(field_name="major__id")
+
+    class Meta:
+        model = TrainingProgram
+        fields = ["q", "major"]
+
+    def custom_search(self, queryset, name, value):
+        if not value:
+            return queryset
+        return queryset.filter(
+            Q(name__icontains=value) | Q(academic_year__icontains=value)
+        )
+
+
+class ProgrammeLearningOutcomeFilter(django_filters.FilterSet):
+    q = django_filters.CharFilter(method="custom_search")
+
+    class Meta:
+        model = ProgrammeLearningOutcome
+        fields = ["q"]
+
+    def custom_search(self, queryset, name, value):
+        if not value:
+            return queryset
+        return queryset.filter(
+            Q(name__icontains=value) | Q(description__icontains=value)
+        )
+
+
+class TemplateFilter(django_filters.FilterSet):
+    q = django_filters.CharFilter(method="custom_search")
+
+    class Meta:
+        model = TemplateSyllabus
+        fields = ["q"]
+
+    def custom_search(self, queryset, name, value):
+        if not value:
+            return queryset
+        return queryset.filter(
+            Q(name__icontains=value) | Q(version__icontains=value)
+        )
+
