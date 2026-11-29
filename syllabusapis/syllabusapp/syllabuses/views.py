@@ -31,7 +31,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from handlers.docx_cleaner import DocxCleanerService
-from handlers.renderer import SyllabusDocxRenderer
+from handlers.renderer import MasterTemplateRenderer, SyllabusDocxRenderer
 from handlers.block_style_renderer import BlockStyleDocxRenderer
 from handlers.shell_renderer import ShellDocxRenderer
 from services.notify_service import NotifyService
