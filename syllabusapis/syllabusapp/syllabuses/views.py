@@ -417,7 +417,7 @@ class SyllabusView(viewsets.ModelViewSet):
     def get_signatures(self, request, pk=None):
         syllabus = self.get_object()
         from syllabuses.serializer import SyllabusSignatureSerializer
-        sigs = syllabus.signatures.filter(is_active=True).order_by('signed_at')
+        sigs = syllabus.signatures.order_by('signed_at')
         return Response(SyllabusSignatureSerializer(sigs, many=True).data)
 
     @action(detail=True, methods=['get'], url_path='validation-status',
@@ -493,7 +493,7 @@ class SyllabusView(viewsets.ModelViewSet):
         has_lec_sig = SyllabusSignature.objects.filter(
             syllabus=syllabus,
             role=SyllabusSignature.SignatureRole.LECTURER,
-            is_active=True
+            status=SyllabusSignature.SignatureStatus.SIGNED,
         ).exists()
         if not has_lec_sig:
             return Response(
@@ -817,7 +817,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @staticmethod
     def _patch_style_config(request, template):
-        """Lưu draft block_layout mà không publish (không gửi SSE)."""
+        """Lưu draft block_layout và tùy chọn gửi notify/sync đến các đề cương."""
         block_layout = request.data.get('block_layout')
         if not isinstance(block_layout, dict):
             return Response(
@@ -826,6 +826,18 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
             )
         template.block_layout = block_layout
         template.save(update_fields=['block_layout'])
+
+        should_notify = bool(request.data.get('notify'))
+        should_sync = bool(request.data.get('sync_syllabuses'))
+        if should_notify and template.is_active:
+            NotifyService.notify_template_updated(
+                template.id,
+                template.name,
+                label_overrides=(template.block_layout or {}).get('label_overrides', {}),
+            )
+        if should_sync and template.is_active:
+            template.save()
+
         return Response({'message': 'Lưu draft thành công.'}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], url_path='publish-style')
@@ -1004,21 +1016,62 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         template.block_layout = layout
         template.save(update_fields=['block_layout'])
 
+    _BULK_SPACING_KEYS = {"line_spacing", "space_before_pt", "space_after_pt"}
+    _BULK_STYLE_KEYS = {
+        "font_name",
+        "font_size_pt",
+        "alignment",
+        "bold",
+        "italic",
+        "underline",
+        "color",
+        "line_spacing",
+        "space_before_pt",
+        "space_after_pt",
+    }
+
+    @classmethod
+    def _parse_bulk_style_payload(cls, data: dict) -> tuple[dict, dict, str | None]:
+        if data.get("reset_default"):
+            reset_title = bool(data.get("reset_title", True))
+            reset_content = bool(data.get("reset_content", True))
+            if not reset_title and not reset_content:
+                return {}, {}, "Vui lòng chọn ít nhất một phần cần khôi phục mặc định."
+            return {}, {}, None
+
+        spacing = data.get("spacing")
+        title_raw = data.get("title_style")
+        content_raw = data.get("content_style")
+
+        if spacing is not None:
+            if not isinstance(spacing, dict) or not spacing or not set(spacing.keys()).issubset(cls._BULK_SPACING_KEYS):
+                return {}, {}, "spacing không hợp lệ."
+
+        if title_raw is not None and (not isinstance(title_raw, dict) or not set(title_raw.keys()).issubset(cls._BULK_STYLE_KEYS)):
+            return {}, {}, "title_style không hợp lệ."
+
+        if content_raw is not None and (not isinstance(content_raw, dict) or not set(content_raw.keys()).issubset(cls._BULK_STYLE_KEYS)):
+            return {}, {}, "content_style không hợp lệ."
+
+        base_spacing = dict(spacing or {})
+        title_updates = {**base_spacing, **(title_raw or {})}
+        content_updates = {**base_spacing, **(content_raw or {})}
+        if not title_updates and not content_updates:
+            return {}, {}, "Vui lòng chọn ít nhất một thuộc tính định dạng."
+        return title_updates, content_updates, None
+
     @action(detail=True, methods=['post'], url_path='bulk-spacing')
     def bulk_spacing(self, request, pk=None):
         template = self.get_object()
         scope = request.data.get("scope", "all")
         scope_value = request.data.get("scope_value")
-        spacing = request.data.get("spacing") or {}
         overwrite = bool(request.data.get("overwrite", True))
         dry_run = bool(request.data.get("dry_run", False))
+        reset_default = bool(request.data.get("reset_default", False))
 
-        allowed_keys = {"line_spacing", "space_before_pt", "space_after_pt"}
-        if not spacing or not set(spacing.keys()).issubset(allowed_keys):
-            return Response(
-                {"error": "spacing không hợp lệ."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        title_updates, content_updates, err = self._parse_bulk_style_payload(request.data)
+        if err:
+            return Response({"error": err}, status=status.HTTP_400_BAD_REQUEST)
 
         blocks = list(self._get_blocks_for_bulk(template, scope, scope_value))
         affected = [
@@ -1033,7 +1086,17 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
                 "affected_blocks": affected,
             })
 
-        updated_count = self._apply_bulk_spacing(template, blocks, spacing, overwrite)
+        if reset_default:
+            updated_count = self._apply_bulk_reset(
+                template,
+                blocks,
+                bool(request.data.get("reset_title", True)),
+                bool(request.data.get("reset_content", True)),
+            )
+        else:
+            updated_count = self._apply_bulk_style(
+                template, blocks, title_updates, content_updates, overwrite
+            )
         return Response({
             "dry_run": False,
             "updated_count": updated_count,
@@ -1090,55 +1153,108 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         if scope == "block_type" and scope_value:
             return qs.filter(block_type=scope_value)
 
+        if scope == "selected":
+            if not isinstance(scope_value, list) or not scope_value:
+                return qs.none()
+            int_ids = [int(v) for v in scope_value if str(v).isdigit()]
+            str_codes = [str(v) for v in scope_value if not str(v).isdigit()]
+            return qs.filter(
+                Q(id__in=int_ids)
+                | Q(code__in=str_codes)
+                | Q(config__code__in=str_codes)
+                | Q(config__table_code__in=str_codes)
+            )
+
         return qs
 
     @staticmethod
-    def _apply_bulk_spacing(template, blocks, spacing, overwrite):
+    def _merge_style_section(existing: dict, updates: dict, overwrite: bool) -> dict:
+        merged = dict(existing or {})
+        for key, val in updates.items():
+            if overwrite or merged.get(key) is None:
+                merged[key] = val
+        return merged
+
+    @classmethod
+    def _apply_bulk_reset(
+        cls,
+        template,
+        blocks,
+        reset_title: bool,
+        reset_content: bool,
+    ) -> int:
         if not blocks:
             return 0
+        cls._backup_bulk_styles(template, blocks)
 
+        updated = 0
+        with transaction.atomic():
+            for block in blocks:
+                cfg = dict(block.style_config or {})
+                if reset_title:
+                    cfg.pop("title_style", None)
+                if reset_content:
+                    cfg.pop("content_style", None)
+                block.style_config = cfg
+                block.save(update_fields=["style_config"])
+                updated += 1
+        return updated
+
+    @staticmethod
+    def _backup_bulk_styles(template, blocks) -> None:
         snapshot = {str(b.id): dict(b.style_config or {}) for b in blocks}
         layout = dict(template.block_layout or {})
         layout["bulk_spacing_backup"] = snapshot
 
         draft_styles = layout.get("block_styles", {})
         for b in blocks:
-            if b.code in draft_styles:
-                del draft_styles[b.code]
+            draft_styles.pop(b.code, None)
         layout["block_styles"] = draft_styles
-        
+
         template.block_layout = layout
         template.save(update_fields=["block_layout"])
+
+    @classmethod
+    def _apply_bulk_style(
+        cls,
+        template,
+        blocks,
+        title_updates: dict,
+        content_updates: dict,
+        overwrite: bool,
+    ) -> int:
+        if not blocks:
+            return 0
+
+        cls._backup_bulk_styles(template, blocks)
 
         updated = 0
         with transaction.atomic():
             for block in blocks:
                 cfg = dict(block.style_config or {})
-                content_style = dict(cfg.get("content_style") or {})
-                title_style = dict(cfg.get("title_style") or {})
-                for key, val in spacing.items():
-                    if overwrite or content_style.get(key) is None:
-                        content_style[key] = val
-                    if overwrite or title_style.get(key) is None:
-                        title_style[key] = val
-                cfg["content_style"] = content_style
-                cfg["title_style"] = title_style
+                if title_updates:
+                    cfg["title_style"] = cls._merge_style_section(
+                        cfg.get("title_style"), title_updates, overwrite
+                    )
+                if content_updates:
+                    cfg["content_style"] = cls._merge_style_section(
+                        cfg.get("content_style"), content_updates, overwrite
+                    )
                 block.style_config = cfg
                 block.save(update_fields=["style_config"])
                 updated += 1
 
         return updated
 
+    @classmethod
+    def _apply_bulk_spacing(cls, template, blocks, spacing, overwrite):
+        return cls._apply_bulk_style(template, blocks, spacing, spacing, overwrite)
+
     @staticmethod
     def _resolve_preview_syllabus(template, syllabus_id):
         if syllabus_id:
             return Syllabus.objects.filter(id=syllabus_id).first()
-        return (
-            Syllabus.objects.filter(template=template, teaching_sessions__isnull=False).distinct().first()
-            or Syllabus.objects.filter(template=template).first()
-            or Syllabus.objects.filter(teaching_sessions__isnull=False).distinct().first()
-            or Syllabus.objects.first()
-        )
+        return None
 
     @action(detail=True, methods=['post'], url_path='preview')
     def preview_template(self, request, pk=None):
@@ -1262,7 +1378,8 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
         try:
             from handlers.preview_builder import PreviewBuilder
-            syllabus = Syllabus.objects.first()
+            syllabus_id = request.data.get("syllabus_id")
+            syllabus = Syllabus.objects.filter(id=syllabus_id).first() if syllabus_id else None
             data = PreviewBuilder.build(
                 block,
                 style_config=style_config,
@@ -1406,6 +1523,26 @@ class TemplateBlockView(viewsets.ModelViewSet):
         next_cfg["activity_types"] = resolved
         return next_cfg
 
+    @staticmethod
+    def _clear_stale_draft_overrides(block, cfg: dict) -> None:
+        tpl = block.template
+        layout = dict(tpl.block_layout or {})
+        changed = False
+        candidate_keys = {
+            k for k in (block.code, (block.config or {}).get("code"), cfg.get("code")) if k
+        }
+        for section_key in ("block_styles", "block_configs"):
+            section_map = layout.get(section_key)
+            if not isinstance(section_map, dict):
+                continue
+            next_map = dict(section_map)
+            if [k for k in candidate_keys if next_map.pop(k, None) is not None]:
+                layout[section_key] = next_map
+                changed = True
+        if changed:
+            tpl.block_layout = layout
+            tpl.save(update_fields=["block_layout"])
+
     @action(detail=True, methods=['post'], url_path='batch-save')
     def batch_save(self, request, pk=None, template_id=None):
         block = self.get_object()
@@ -1437,6 +1574,8 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
                 if label_overrides is not None:
                     self._save_block_label_overrides(block, table_code, label_overrides)
+
+                self._clear_stale_draft_overrides(block, cfg)
 
                 updated = self._update_batch_custom_columns(block.template_id, updated_cols)
                 created = self._create_batch_custom_columns(block.template_id, table_code, existing_count, new_cols)
@@ -1494,11 +1633,9 @@ class FacultyView(mixins.ListModelMixin,
     http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_permissions(self):
-        if self.action in ['create', 'partial_update', 'destroy']:
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [perms.IsAdmin()]
-        if self.action == 'list':
-            return [permissions.IsAuthenticated()]
-        return []
+        return [permissions.IsAuthenticated()]
 
 class SubjectView(mixins.ListModelMixin,
                mixins.CreateModelMixin,
@@ -1511,11 +1648,9 @@ class SubjectView(mixins.ListModelMixin,
     http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_permissions(self):
-        if self.action in ['create', 'partial_update', 'destroy']:
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [perms.IsAdmin()]
-        if self.action == 'list':
-            return [permissions.IsAuthenticated()]
-        return []
+        return [permissions.IsAuthenticated()]
     filter_backends = [DjangoFilterBackend]
     filterset_class = SubjectFilter
 
@@ -1563,7 +1698,11 @@ class TrainingProgramView(mixins.ListModelMixin,
     filter_backends = [DjangoFilterBackend]
     filterset_class = TrainingProgramFilter
     http_method_names = ['get', 'post', 'patch', 'delete']
-    permission_classes = [permissions.IsAuthenticated]
+
+    def get_permissions(self):
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            return [perms.IsAdmin()]
+        return [permissions.IsAuthenticated()]
 
     @action(detail=True, methods=['get'], url_path="syllabuses")
     def get_program_syllabuses(self, request, pk=None):
@@ -1674,6 +1813,7 @@ class AttributeGroupView(viewsets.ModelViewSet):
 class TypeRequirementView(viewsets.ViewSet, generics.ListAPIView):
     queryset = TypeRequirement.objects.all()
     serializer_class = TypeRequirementSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
 class ProgrammeLearningOutcomeView(mixins.ListModelMixin,
                mixins.CreateModelMixin,
@@ -1688,11 +1828,9 @@ class ProgrammeLearningOutcomeView(mixins.ListModelMixin,
     http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_permissions(self):
-        if self.action in ['create', 'partial_update', 'destroy']:
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [perms.IsAdmin()]
-        if self.action == 'list':
-            return [permissions.IsAuthenticated()]
-        return []
+        return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         return ProgrammeLearningOutcome.objects.annotate(
@@ -1703,16 +1841,19 @@ class LearningMaterialsView(viewsets.ViewSet, generics.ListAPIView):
     queryset = LearningMaterial.objects.all()
     serializer_class = LearningMaterialSerializer
     pagination_class = LearningMaterialsPagination
+    permission_classes = [permissions.IsAuthenticated]
     filter_backends = [DjangoFilterBackend]
     filterset_class = LearningMaterialsFilter
 
 class TypeLearningMaterialsView(viewsets.ViewSet, generics.ListAPIView):
     queryset = TypeLearningMaterial.objects.all()
     serializer_class = TypeRequirementSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
 class ScheduleView(viewsets.ViewSet, generics.ListAPIView):
     queryset = ScheduleGroup.objects.all()
     serializer_class = ScheduleGroupSerializer
+    permission_classes = [permissions.IsAuthenticated]
 
 class ExportSyllabusDocxView(APIView):
     permission_classes = [AllowAny]
@@ -1760,7 +1901,30 @@ class ExportSyllabusDocxView(APIView):
         renderer = SyllabusDocxRenderer(syllabus_id=syllabus.id)
         return renderer.render()
 
+def _authenticate_sse_request(request):
+    from oauth2_provider.contrib.rest_framework import OAuth2Authentication
+    from oauth2_provider.models import AccessToken
+
+    auth_result = OAuth2Authentication().authenticate(request)
+    if auth_result and auth_result[0] and auth_result[0].is_active:
+        return auth_result[0]
+
+    raw_token = request.GET.get('token', '').strip()
+    if not raw_token:
+        return None
+
+    access_token = AccessToken.objects.select_related('user').filter(token=raw_token).first()
+    if not access_token or not access_token.is_valid():
+        return None
+    if not access_token.user or not access_token.user.is_active:
+        return None
+    return access_token.user
+
+
 def sse_sync_stream(request):
+    if not _authenticate_sse_request(request):
+        return HttpResponse("Unauthorized", status=401)
+
     def event_stream():
         r = redis.StrictRedis(host='localhost', port=6379, db=0)
         pubsub = r.pubsub()

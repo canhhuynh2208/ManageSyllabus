@@ -12,13 +12,20 @@ class TemplateStyleService {
     return response.data;
   }
 
-  static async saveDraftStyle(templateId, blockLayout) {
+  static async saveDraftStyle(templateId, blockLayout, options = {}) {
     if (!templateId || !blockLayout) {
       throw new Error("Thiếu template ID hoặc dữ liệu cấu hình style.");
     }
+    const payload = { block_layout: blockLayout };
+    if (options.notify) {
+      payload.notify = true;
+    }
+    if (options.sync_syllabuses) {
+      payload.sync_syllabuses = true;
+    }
     const response = await authApis().patch(
       endpoints["template-style-config"](templateId),
-      {block_layout: blockLayout},
+      payload,
     );
     return response.data;
   }

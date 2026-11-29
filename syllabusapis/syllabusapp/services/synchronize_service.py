@@ -25,13 +25,27 @@ class SubSectionSyncStrategy:
 
 class TextSyncStrategy(SubSectionSyncStrategy):
     def create(self, main_sec, tpl_sub):
-        display_mode = tpl_sub.templatetextsubsection.display_mode if hasattr(tpl_sub, 'templatetextsubsection') else ''
+        display_mode = (
+            (tpl_sub.templatetextsubsection.display_mode or 'textarea')
+            if hasattr(tpl_sub, 'templatetextsubsection')
+            else 'textarea'
+        )
         place_holder = tpl_sub.templatetextsubsection.place_holder if hasattr(tpl_sub, 'templatetextsubsection') else ''
         return TextSubSection.objects.create(
             main_section=main_sec, code=tpl_sub.code, type=tpl_sub.type,
             name=tpl_sub.name, position=tpl_sub.position,
             display_mode=display_mode, place_holder=place_holder, requires_update=True
         )
+
+    def update(self, sub_sec, tpl_sub):
+        super().update(sub_sec, tpl_sub)
+        if not hasattr(sub_sec, 'textsubsection') or not hasattr(tpl_sub, 'templatetextsubsection'):
+            return sub_sec
+        tpl_text = tpl_sub.templatetextsubsection
+        sub_sec.textsubsection.display_mode = tpl_text.display_mode or 'textarea'
+        sub_sec.textsubsection.place_holder = tpl_text.place_holder or ''
+        sub_sec.textsubsection.save(update_fields=['display_mode', 'place_holder'])
+        return sub_sec
 
 class SelectionSyncStrategy(SubSectionSyncStrategy):
     def create(self, main_sec, tpl_sub):

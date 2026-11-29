@@ -1,0 +1,522 @@
+{
+  "id": 0,
+  "name": "Đề cương chi tiết học phần mẫu (Cấu trúc dữ liệu và giải thuật)",
+  "template": 0,
+  "subject": {
+    "id": 0,
+    "name": "Cấu trúc dữ liệu và giải thuật",
+    "code": "IT201",
+    "credit": {
+      "id": 0,
+      "number_theory": 3,
+      "number_practice": 1,
+      "hour_self_study": 60
+    }
+  },
+  "status": "Approved",
+  "is_approved": true,
+  "faculty_name": "Khoa Công nghệ thông tin",
+  "lecturer_name": "Nguyễn Văn Nam",
+  "lecturer_id": 0,
+  "signatures": [],
+  "sample_defaults": {
+    "text": "Nội dung văn bản mẫu dùng để xem trước bố cục và định dạng hiển thị trong đề cương chi tiết học phần.",
+    "selection": {
+      "selected_values": [
+        {
+          "id": 1,
+          "name_value": "Lựa chọn mẫu 1",
+          "attribute_group": { "id": 0 }
+        },
+        {
+          "id": 2,
+          "name_value": "Lựa chọn mẫu 2",
+          "attribute_group": { "id": 0 }
+        }
+      ]
+    },
+    "table": {
+      "firstColumnHeader": "Nội dung",
+      "columns": [
+        { "id": "c_1", "field": "c_1", "headerName": "Cột mẫu 1" },
+        { "id": "c_2", "field": "c_2", "headerName": "Cột mẫu 2" },
+        { "id": "c_3", "field": "c_3", "headerName": "Cột mẫu 3" }
+      ],
+      "rows": [
+        {
+          "id": "r_1",
+          "rowTitle": "Hàng mẫu 1",
+          "customHeight": 60,
+          "c_1": "Giá trị mẫu 1.1",
+          "c_2": "Giá trị mẫu 1.2",
+          "c_3": "Giá trị mẫu 1.3"
+        },
+        {
+          "id": "r_2",
+          "rowTitle": "Hàng mẫu 2",
+          "customHeight": 60,
+          "c_1": "Giá trị mẫu 2.1",
+          "c_2": "Giá trị mẫu 2.2",
+          "c_3": "Giá trị mẫu 2.3"
+        }
+      ]
+    }
+  },
+  "main_sections": [
+    {
+      "id": 1,
+      "name": "Thông tin tổng quát - General Information",
+      "code": "general_info",
+      "position": 1,
+      "sub_sections": [
+        {
+          "id": 101,
+          "name": "Tên môn học tiếng Anh",
+          "position": 1,
+          "type": "text",
+          "code": "english_title",
+          "requires_update": false,
+          "content": "Data Structures and Algorithms",
+          "display_mode": "input",
+          "place_holder": "Nhập tên môn học tiếng Anh"
+        },
+        {
+          "id": 102,
+          "name": "Tên môn học tiếng Việt",
+          "position": 2,
+          "type": "text",
+          "code": "subject_name_vi",
+          "requires_update": false,
+          "content": "Cấu trúc dữ liệu và giải thuật",
+          "display_mode": "readonly",
+          "place_holder": ""
+        },
+        {
+          "id": 103,
+          "name": "Mã môn học",
+          "position": 3,
+          "type": "text",
+          "code": "subject_code",
+          "requires_update": false,
+          "content": "IT201",
+          "display_mode": "readonly",
+          "place_holder": ""
+        },
+        {
+          "id": 104,
+          "name": "Phương thức giảng dạy",
+          "position": 4,
+          "type": "selection",
+          "code": "teaching_methods",
+          "requires_update": false,
+          "attribute_group_id": 1,
+          "selected_values": [
+            {
+              "id": 101,
+              "name_value": "Trực tiếp (Face-to-face)",
+              "attribute_group": { "id": 1 }
+            },
+            {
+              "id": 102,
+              "name_value": "Trực tuyến (Online)",
+              "attribute_group": { "id": 1 }
+            }
+          ]
+        },
+        {
+          "id": 105,
+          "name": "Ngôn ngữ giảng dạy",
+          "position": 5,
+          "type": "selection",
+          "code": "language",
+          "requires_update": false,
+          "attribute_group_id": 2,
+          "selected_values": [
+            {
+              "id": 201,
+              "name_value": "Tiếng Việt",
+              "attribute_group": { "id": 2 }
+            },
+            {
+              "id": 202,
+              "name_value": "Tiếng Anh",
+              "attribute_group": { "id": 2 }
+            }
+          ]
+        },
+        {
+          "id": 106,
+          "name": "Thành phần kiến thức",
+          "position": 6,
+          "type": "selection",
+          "code": "knowledge_components",
+          "requires_update": false,
+          "attribute_group_id": 3,
+          "selected_values": [
+            {
+              "id": 301,
+              "name_value": "Kiến thức cơ sở ngành",
+              "attribute_group": { "id": 3 }
+            },
+            {
+              "id": 302,
+              "name_value": "Kiến thức ngành",
+              "attribute_group": { "id": 3 }
+            }
+          ]
+        },
+        {
+          "id": 107,
+          "name": "Bảng phân bổ nội dung mẫu",
+          "position": 7,
+          "type": "table",
+          "code": "sample_custom_table",
+          "requires_update": false,
+          "table_schema": {
+            "firstColumnHeader": "Chủ đề",
+            "columns": [
+              { "id": "c_1", "field": "c_1", "headerName": "Nội dung chính" },
+              { "id": "c_2", "field": "c_2", "headerName": "Số tiết" },
+              { "id": "c_3", "field": "c_3", "headerName": "Ghi chú" }
+            ],
+            "rows": [
+              {
+                "id": "r_1",
+                "rowTitle": "Phần 1",
+                "customHeight": 60,
+                "c_1": "Tổng quan về thuật toán và độ phức tạp",
+                "c_2": "6",
+                "c_3": "Lý thuyết + bài tập"
+              },
+              {
+                "id": "r_2",
+                "rowTitle": "Phần 2",
+                "customHeight": 60,
+                "c_1": "Danh sách liên kết, ngăn xếp và hàng đợi",
+                "c_2": "9",
+                "c_3": "Thực hành phòng máy"
+              }
+            ]
+          }
+        },
+        {
+          "id": 108,
+          "name": "Phụ trách môn học",
+          "position": 8,
+          "type": "reference",
+          "code": "lecturer_info",
+          "requires_update": false,
+          "reference_data": {
+            "id": 0,
+            "first_name": "Nam",
+            "last_name": "Nguyễn Văn",
+            "email": "nam.nv@ou.edu.vn",
+            "room": "Phòng 501, Cơ sở 1",
+            "faculty": "Khoa Công nghệ thông tin"
+          }
+        },
+        {
+          "id": 109,
+          "name": "Số tín chỉ / Credits",
+          "position": 9,
+          "type": "reference",
+          "code": "credit",
+          "requires_update": false,
+          "reference_data": {
+            "id": 0,
+            "number_theory": 3,
+            "number_practice": 1,
+            "hour_self_study": 60
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Mô tả môn học - Course Objective",
+      "code": "course_overview",
+      "position": 2,
+      "sub_sections": [
+        {
+          "id": 201,
+          "name": "Mô tả chi tiết",
+          "position": 1,
+          "type": "text",
+          "code": "course_detail",
+          "requires_update": false,
+          "content": "Học phần cung cấp kiến thức nền tảng về cấu trúc dữ liệu (danh sách, ngăn xếp, hàng đợi, cây, đồ thị), các giải thuật sắp xếp, tìm kiếm và phương pháp đánh giá độ phức tạp thời gian/không gian.",
+          "display_mode": "textarea",
+          "place_holder": "Nhập mô tả chi tiết học phần"
+        },
+        {
+          "id": 202,
+          "name": "Môn học điều kiện",
+          "position": 2,
+          "type": "reference",
+          "code": "requirement_subject",
+          "requires_update": false,
+          "reference_data": [
+            {
+              "subject_id": "1",
+              "subject_name": "Nhập môn lập trình",
+              "requirement_type": { "id": 1, "name": "Tiên quyết (Prerequisite)" },
+              "subject_code": "IT101"
+            },
+            {
+              "subject_id": "2",
+              "subject_name": "Toán rời rạc",
+              "requirement_type": { "id": 2, "name": "Học trước (Pre-course)" },
+              "subject_code": "MATH102"
+            }
+          ]
+        },
+        {
+          "id": 203,
+          "name": "Mục tiêu môn học, Chuẩn đầu ra và PLOs",
+          "position": 3,
+          "type": "reference",
+          "code": "objective_outcomes",
+          "requires_update": false,
+          "reference_data": [
+            {
+              "id": 1,
+              "content": "Hiểu và trình bày được nguyên lý tổ chức của các cấu trúc dữ liệu cơ bản.",
+              "programme_learning_outcomes": [
+                {
+                  "id": 1,
+                  "name": "PLO1",
+                  "description": "Kiến thức nền tảng về toán học và khoa học máy tính."
+                },
+                {
+                  "id": 2,
+                  "name": "PLO2",
+                  "description": "Kiến thức nền tảng về CNTT và lập trình."
+                }
+              ]
+            },
+            {
+              "id": 2,
+              "content": "Phân tích và cài đặt hiệu quả các giải thuật tìm kiếm, sắp xếp và xử lý đồ thị.",
+              "programme_learning_outcomes": [
+                {
+                  "id": 3,
+                  "name": "PLO3",
+                  "description": "Khả năng phân tích hệ thống và thiết kế giải thuật."
+                },
+                {
+                  "id": 4,
+                  "name": "PLO4",
+                  "description": "Kỹ năng giải quyết vấn đề và tư duy logic."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": 204,
+          "name": "Chuẩn đầu ra môn học",
+          "position": 4,
+          "type": "reference",
+          "code": "course_learning_outcomes",
+          "requires_update": false,
+          "reference_data": [
+            {
+              "id": 1,
+              "position": 1,
+              "clos": [
+                {
+                  "id": 1,
+                  "content": "Trình bày và phân tích được độ phức tạp Big-O của các thuật toán cơ bản.",
+                  "position": 1,
+                  "plos": [
+                    { "plo_id": 1, "rating": 4 },
+                    { "plo_id": 2, "rating": 5 }
+                  ]
+                },
+                {
+                  "id": 2,
+                  "content": "Cài đặt được danh sách liên kết, ngăn xếp và hàng đợi trên ngôn ngữ lập trình.",
+                  "position": 2,
+                  "plos": [
+                    { "plo_id": 2, "rating": 5 },
+                    { "plo_id": 3, "rating": 4 }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 2,
+              "position": 2,
+              "clos": [
+                {
+                  "id": 3,
+                  "content": "Vận dụng cây nhị phân tìm kiếm và bảng băm để giải quyết bài toán thực tế.",
+                  "position": 1,
+                  "plos": [
+                    { "plo_id": 3, "rating": 5 },
+                    { "plo_id": 4, "rating": 4 }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": 205,
+          "name": "Học liệu",
+          "position": 5,
+          "type": "reference",
+          "code": "learning_material",
+          "requires_update": false,
+          "reference_data": [
+            {
+              "id": 1,
+              "name": "Giáo trình Cấu trúc dữ liệu & Giải thuật - ĐH Mở TP.HCM (2023)",
+              "type_material": { "id": 1, "name": "Sách giáo trình" }
+            },
+            {
+              "id": 2,
+              "name": "Introduction to Algorithms, 4th Edition - Cormen et al. (2022)",
+              "type_material": { "id": 2, "name": "Sách tham khảo" }
+            },
+            {
+              "id": 3,
+              "name": "Algorithms, 4th Edition - Robert Sedgewick & Kevin Wayne",
+              "type_material": { "id": 2, "name": "Sách tham khảo" }
+            }
+          ]
+        },
+        {
+          "id": 206,
+          "name": "Đánh giá môn học",
+          "position": 6,
+          "type": "reference",
+          "code": "assessment_method",
+          "requires_update": false,
+          "reference_data": [
+            {
+              "id": 1,
+              "type_assessment": { "id": 1, "name": "Đánh giá quá trình (Formative)" },
+              "assessment_methods": [
+                {
+                  "id": 1,
+                  "name": "Chuyên cần & Bài tập thực hành trên lớp",
+                  "time": "Suốt học phần",
+                  "weight": 20,
+                  "course_learning_outcomes": [
+                    { "id": 1, "position": 1, "content": "Phân tích độ phức tạp Big-O." }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 2,
+              "type_assessment": { "id": 2, "name": "Đánh giá giữa kỳ (Midterm)" },
+              "assessment_methods": [
+                {
+                  "id": 2,
+                  "name": "Kiểm tra lập trình thực hành giữa kỳ",
+                  "time": "Tuần 7",
+                  "weight": 30,
+                  "course_learning_outcomes": [
+                    { "id": 2, "position": 2, "content": "Cài đặt danh sách, ngăn xếp, hàng đợi." }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": 3,
+              "type_assessment": { "id": 3, "name": "Đánh giá cuối kỳ (Summative)" },
+              "assessment_methods": [
+                {
+                  "id": 3,
+                  "name": "Thi tự luận và cài đặt thuật toán cuối kỳ",
+                  "time": "Theo lịch thi của Nhà trường",
+                  "weight": 50,
+                  "course_learning_outcomes": [
+                    { "id": 1, "position": 1, "content": "Phân tích độ phức tạp Big-O." },
+                    { "id": 3, "position": 3, "content": "Vận dụng cây tìm kiếm và bảng băm." }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": 207,
+          "name": "Kế hoạch giảng dạy",
+          "position": 7,
+          "type": "reference",
+          "code": "teaching_sessions",
+          "requires_update": false,
+          "reference_data": [
+            {
+              "id": 1,
+              "session_no": 1,
+              "content": "Chương 1: Tổng quan về cấu trúc dữ liệu và đánh giá độ phức tạp thuật toán",
+              "session_activities": [
+                {
+                  "id": 1,
+                  "name": "Hoạt động trên lớp (Offline)",
+                  "content": "Giảng viên thuyết giảng, giới thiệu đề cương và hướng dẫn phân tích Big-O.",
+                  "hours": 3.0,
+                  "position": 0
+                },
+                {
+                  "id": 2,
+                  "name": "Hoạt động trực tuyến (Online)",
+                  "content": "Thảo luận bài tập ví dụ trên diễn đàn LMS.",
+                  "hours": 1.0,
+                  "position": 1
+                },
+                {
+                  "id": 3,
+                  "name": "Tự học (Self-study)",
+                  "content": "Đọc trước Chương 1 giáo trình và làm bài tập trắc nghiệm.",
+                  "hours": 5.0,
+                  "position": 2
+                }
+              ],
+              "course_learning_outcomes": [{ "id": 1, "position": 1 }],
+              "assessments": [{ "id": 1, "name": "A1.1" }],
+              "learning_materials": [{ "id": 1, "name": "Giáo trình chính" }],
+              "schedule_group": { "id": 1, "name": "Lớp buổi sáng" }
+            },
+            {
+              "id": 2,
+              "session_no": 2,
+              "content": "Chương 2: Danh sách liên kết, Ngăn xếp (Stack) và Hàng đợi (Queue)",
+              "session_activities": [
+                {
+                  "id": 4,
+                  "name": "Hoạt động trên lớp (Offline)",
+                  "content": "Hướng dẫn cài đặt danh sách liên kết đơn và bài tập ứng dụng Stack/Queue.",
+                  "hours": 3.0,
+                  "position": 0
+                },
+                {
+                  "id": 5,
+                  "name": "Hoạt động trực tuyến (Online)",
+                  "content": "Nộp mã nguồn thực hành lên hệ thống LMS.",
+                  "hours": 1.0,
+                  "position": 1
+                },
+                {
+                  "id": 6,
+                  "name": "Tự học (Self-study)",
+                  "content": "Hoàn thiện bài tập lập trình tuần 2.",
+                  "hours": 5.0,
+                  "position": 2
+                }
+              ],
+              "course_learning_outcomes": [{ "id": 2, "position": 2 }],
+              "assessments": [{ "id": 2, "name": "A2.1" }],
+              "learning_materials": [{ "id": 1, "name": "Giáo trình chính" }, { "id": 2, "name": "Tài liệu tham khảo" }],
+              "schedule_group": { "id": 1, "name": "Lớp buổi sáng" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

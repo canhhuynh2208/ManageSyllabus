@@ -359,4 +359,15 @@ class BulkSpacingTestCase(TestCase):
         res = self.client.post(self.rollback_url)
         self.assertEqual(res.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_bulk_style_rejects_invalid_keys_and_empty_payload(self):
+        res_empty = self.client.post(self.url, {"scope": "all"}, format="json")
+        self.assertEqual(res_empty.status_code, status.HTTP_400_BAD_REQUEST)
+
+        res_bad = self.client.post(
+            self.url,
+            {"scope": "all", "content_style": {"unknown_attr": 123}},
+            format="json",
+        )
+        self.assertEqual(res_bad.status_code, status.HTTP_400_BAD_REQUEST)
+
 

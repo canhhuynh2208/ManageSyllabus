@@ -18,7 +18,12 @@ const extractHexColor = (color) => {
   return String(color).toUpperCase();
 };
 
-export const SpacingControls = ({ style = {}, defaultStyle = {}, onUpdate }) => (
+export const SpacingControls = ({
+  style = {},
+  defaultStyle = {},
+  onUpdate,
+  neutralEmpty = false,
+}) => (
   <div className="space-y-2 pt-2 border-t border-gray-200 mt-2">
     <div className="text-xs font-semibold text-gray-700">Khoảng cách:</div>
     <div className="grid grid-cols-3 gap-2">
@@ -32,7 +37,13 @@ export const SpacingControls = ({ style = {}, defaultStyle = {}, onUpdate }) => 
         <Select
           className="w-full text-xs"
           style={{ opacity: style.line_spacing ? 1 : 0.65 }}
-          value={style.line_spacing || defaultStyle.line_spacing || 1.15}
+          allowClear={neutralEmpty}
+          placeholder={neutralEmpty ? "Mặc định" : undefined}
+          value={
+            neutralEmpty
+              ? (style.line_spacing ?? undefined)
+              : (style.line_spacing || defaultStyle.line_spacing || 1.15)
+          }
           options={[
             { label: "1.0", value: 1.0 },
             { label: "1.15", value: 1.15 },
@@ -54,12 +65,15 @@ export const SpacingControls = ({ style = {}, defaultStyle = {}, onUpdate }) => 
           style={{ opacity: style.space_before_pt !== undefined ? 1 : 0.65 }}
           min={0}
           max={72}
+          placeholder={neutralEmpty ? "Mặc định" : undefined}
           value={
             style.space_before_pt !== undefined
               ? style.space_before_pt
-              : defaultStyle.space_before_pt || 0
+              : neutralEmpty
+                ? null
+                : (defaultStyle.space_before_pt || 0)
           }
-          onChange={(val) => onUpdate("space_before_pt", val ?? 0)}
+          onChange={(val) => onUpdate("space_before_pt", neutralEmpty ? val : (val ?? 0))}
         />
       </div>
       <div>
@@ -74,12 +88,15 @@ export const SpacingControls = ({ style = {}, defaultStyle = {}, onUpdate }) => 
           style={{ opacity: style.space_after_pt !== undefined ? 1 : 0.65 }}
           min={0}
           max={72}
+          placeholder={neutralEmpty ? "Mặc định" : undefined}
           value={
             style.space_after_pt !== undefined
               ? style.space_after_pt
-              : defaultStyle.space_after_pt || 6
+              : neutralEmpty
+                ? null
+                : (defaultStyle.space_after_pt || 6)
           }
-          onChange={(val) => onUpdate("space_after_pt", val ?? 0)}
+          onChange={(val) => onUpdate("space_after_pt", neutralEmpty ? val : (val ?? 0))}
         />
       </div>
     </div>
@@ -91,10 +108,25 @@ export const StyleControls = ({
   defaultStyle = {},
   onUpdate,
   showSpacing = false,
+  neutralEmpty = false,
 }) => {
-  const isBold = style.bold !== undefined ? style.bold : defaultStyle.bold;
-  const isItalic = style.italic !== undefined ? style.italic : defaultStyle.italic;
-  const isUnderline = style.underline !== undefined ? style.underline : defaultStyle.underline;
+  const isBold = neutralEmpty
+    ? Boolean(style.bold)
+    : (style.bold !== undefined ? style.bold : defaultStyle.bold);
+  const isItalic = neutralEmpty
+    ? Boolean(style.italic)
+    : (style.italic !== undefined ? style.italic : defaultStyle.italic);
+  const isUnderline = neutralEmpty
+    ? Boolean(style.underline)
+    : (style.underline !== undefined ? style.underline : defaultStyle.underline);
+
+  const toggleFlag = (field, currentVal) => {
+    if (!neutralEmpty) {
+      onUpdate(field, !currentVal);
+      return;
+    }
+    onUpdate(field, style[field] ? undefined : true);
+  };
 
   return (
     <div className="space-y-3">
@@ -108,7 +140,13 @@ export const StyleControls = ({
         <Select
           className="w-full"
           style={{ opacity: style.font_name ? 1 : 0.65 }}
-          value={style.font_name || defaultStyle.font_name || "Times New Roman"}
+          allowClear={neutralEmpty}
+          placeholder={neutralEmpty ? "Mặc định (giữ nguyên)" : undefined}
+          value={
+            neutralEmpty
+              ? (style.font_name || undefined)
+              : (style.font_name || defaultStyle.font_name || "Times New Roman")
+          }
           options={FONT_OPTIONS}
           onChange={(val) => onUpdate("font_name", val)}
         />
@@ -127,7 +165,12 @@ export const StyleControls = ({
             style={{ opacity: style.font_size_pt ? 1 : 0.65 }}
             min={8}
             max={36}
-            value={style.font_size_pt || defaultStyle.font_size_pt || 13}
+            placeholder={neutralEmpty ? "Mặc định" : undefined}
+            value={
+              neutralEmpty
+                ? (style.font_size_pt ?? null)
+                : (style.font_size_pt || defaultStyle.font_size_pt || 13)
+            }
             onChange={(val) => onUpdate("font_size_pt", val)}
           />
         </div>
@@ -141,7 +184,13 @@ export const StyleControls = ({
           <Select
             className="w-full"
             style={{ opacity: style.alignment ? 1 : 0.65 }}
-            value={(style.alignment || defaultStyle.alignment || "LEFT").toUpperCase()}
+            allowClear={neutralEmpty}
+            placeholder={neutralEmpty ? "Mặc định (giữ nguyên)" : undefined}
+            value={
+              neutralEmpty
+                ? (style.alignment ? style.alignment.toUpperCase() : undefined)
+                : (style.alignment || defaultStyle.alignment || "LEFT").toUpperCase()
+            }
             options={ALIGN_OPTIONS}
             onChange={(val) => onUpdate("alignment", val)}
           />
@@ -153,7 +202,7 @@ export const StyleControls = ({
           type={isBold ? "primary" : "default"}
           icon={<BoldOutlined />}
           size="small"
-          onClick={() => onUpdate("bold", !isBold)}
+          onClick={() => toggleFlag("bold", isBold)}
         >
           Đậm
         </Button>
@@ -161,7 +210,7 @@ export const StyleControls = ({
           type={isItalic ? "primary" : "default"}
           icon={<ItalicOutlined />}
           size="small"
-          onClick={() => onUpdate("italic", !isItalic)}
+          onClick={() => toggleFlag("italic", isItalic)}
         >
           Nghiêng
         </Button>
@@ -169,18 +218,22 @@ export const StyleControls = ({
           type={isUnderline ? "primary" : "default"}
           icon={<UnderlineOutlined />}
           size="small"
-          onClick={() => onUpdate("underline", !isUnderline)}
+          onClick={() => toggleFlag("underline", isUnderline)}
         >
           Gạch chân
         </Button>
         <div className="flex items-center gap-1.5 ml-auto">
           <span className="text-xs text-gray-500">Màu chữ:</span>
           <ColorPicker
-            value={style.color || defaultStyle.color || "#000000"}
+            value={
+              neutralEmpty
+                ? (style.color || undefined)
+                : (style.color || defaultStyle.color || "#000000")
+            }
             presets={ADMINISTRATIVE_COLORS}
             format="hex"
             allowClear
-            onClear={() => onUpdate("color", null)}
+            onClear={() => onUpdate("color", neutralEmpty ? undefined : null)}
             onChange={(color) => onUpdate("color", extractHexColor(color))}
             size="small"
             showText={false}
@@ -193,6 +246,7 @@ export const StyleControls = ({
           style={style}
           defaultStyle={defaultStyle}
           onUpdate={onUpdate}
+          neutralEmpty={neutralEmpty}
         />
       )}
     </div>

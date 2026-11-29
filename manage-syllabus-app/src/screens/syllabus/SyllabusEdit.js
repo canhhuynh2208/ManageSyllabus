@@ -21,6 +21,7 @@ import {
   SafetyCertificateOutlined,
 } from "@ant-design/icons";
 import {authApis, endpoints} from "../../config/Apis";
+import cookies from "react-cookies";
 import {MyUserContext} from "../../config/contexts/MyContext";
 import MySpinner from "../../components/MySpinner";
 import MainSectionForm from "./MainSectionForm";
@@ -276,8 +277,10 @@ const SyllabusEdit = () => {
 
   useEffect(() => {
     const BASE_URL = process.env.REACT_APP_BASE_URL;
+    const token = cookies.load("token");
+    if (!token) return;
     const eventSource = new EventSource(
-      `${BASE_URL}${endpoints["sse/sync-stream/"]}`,
+      `${BASE_URL}${endpoints["sse/sync-stream/"]}?token=${encodeURIComponent(token)}`,
     );
     const SYNC_NOTIFICATION_KEY = "template_sync_completed";
 

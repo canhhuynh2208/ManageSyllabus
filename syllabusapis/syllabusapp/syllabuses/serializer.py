@@ -63,7 +63,7 @@ class SyllabusSignatureSerializer(serializers.ModelSerializer):
         model = SyllabusSignature
         fields = [
             'id', 'syllabus', 'signer', 'signer_name', 'signer_title', 'role',
-            'signature_image', 'status', 'signed_at', 'comments', 'is_active'
+            'signature_image', 'status', 'signed_at', 'comments'
         ]
 
     def get_signature_image(self, obj):
@@ -1339,29 +1339,20 @@ class TemplateMainSectionSerializer(serializers.ModelSerializer):
         fields = ['id', 'name','code', 'position', 'sub_sections']
 
 class TemplateSyllabusBasicSerializer(serializers.ModelSerializer):
-    status = serializers.SerializerMethodField()
+    status = serializers.ReadOnlyField()
 
     class Meta:
         model = TemplateSyllabus
         fields = ['id', 'name', 'version', 'is_active', 'layout_published_at', 'status']
 
-    def get_status(self, obj):
-        if obj.is_active or obj.layout_published_at:
-            return "Published"
-        return "Draft"
 
 class TemplateSyllabusSerializer(serializers.ModelSerializer):
     main_sections = TemplateMainSectionSerializer(many=True)
-    status = serializers.SerializerMethodField()
+    status = serializers.ReadOnlyField()
 
     class Meta:
         model = TemplateSyllabus
         fields = ['id', 'name', 'version', 'is_active', 'layout_published_at', 'status', 'main_sections']
-
-    def get_status(self, obj):
-        if obj.is_active or obj.layout_published_at:
-            return "Published"
-        return "Draft"
 
     def _clean_id(self, item_id):
         if isinstance(item_id, str) and not item_id.isdigit():
@@ -1379,7 +1370,7 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
         )
         if sub_type == 'text':
             return base + (
-                sub_data.get('display_mode') or 'input',
+                sub_data.get('display_mode') or 'textarea',
                 sub_data.get('place_holder') or '',
             )
         if sub_type == 'table':

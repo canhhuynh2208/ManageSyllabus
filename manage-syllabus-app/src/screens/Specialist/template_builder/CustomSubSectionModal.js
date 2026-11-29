@@ -79,6 +79,9 @@ const CustomSubSectionModal = ({
         name: values.place_holder,
         place_holder: values.place_holder,
         position: currentLength + 1,
+        ...(values.type === "text" && {
+          display_mode: "textarea",
+        }),
         ...(values.type === "selection" && {
           attribute_group_id: values.attribute_group_id,
         }),

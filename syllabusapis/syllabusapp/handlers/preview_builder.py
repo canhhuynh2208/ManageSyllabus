@@ -5,150 +5,8 @@ from lxml import etree
 from handlers.docx_renderer.block_processor import BlockProcessor
 from handlers.docx_renderer.facade import ShellDocxRenderer
 from handlers.docx_renderer.xml_helpers import W_NS
+from handlers.sample_data import build_sample_context
 from syllabuses.models import Syllabus, TemplateBlock
-
-DEFAULT_PREVIEW_CONTEXT = {
-    "english_title": "Data Structures and Algorithms",
-    "subject_name_vi": "Cấu trúc dữ liệu và giải thuật",
-    "subject_code": "IT201",
-    "teaching_methods": "Trực tiếp kết hợp trực tuyến",
-    "language": "Tiếng Việt / Vietnamese",
-    "knowledge_components": "Kiến thức cơ sở ngành",
-    "course_detail": "Môn học cung cấp kiến thức nền tảng về tổ chức dữ liệu, thuật toán sắp xếp, tìm kiếm và phân tích độ phức tạp thời gian/không gian.",
-    "credit": {
-        "credit_total": 3,
-        "number_theory": 2,
-        "number_practice": 1,
-        "hour_self_study": 60,
-    },
-    "lecturer_info": {
-        "faculty": "Khoa Công nghệ thông tin",
-        "last_name": "Nguyễn Văn",
-        "first_name": "Nam",
-        "email": "nam.nv@ou.edu.vn",
-        "room": "Phòng 501, Cơ sở 1",
-    },
-    "requirement_subject": [
-        {"stt": 1, "name": "Nhập môn lập trình", "code": "IT101", "type": "Tiên quyết"},
-        {"stt": 2, "name": "Toán rời rạc", "code": "MATH102", "type": "Học trước"},
-    ],
-    "objective_outcomes": [
-        {"objective": "CO1", "content": "Hiểu và áp dụng các cấu trúc dữ liệu tuyến tính và phi tuyến tính", "plo": "PLO1, PLO2"},
-        {"objective": "CO2", "content": "Thiết kế và đánh giá độ phức tạp thuật toán hiệu quả", "plo": "PLO3"},
-    ],
-    "course_learning_outcomes": [
-        {"co": "CO1", "clo": "CLO1.1", "content": "Cài đặt thành thạo danh sách liên kết, ngăn xếp, hàng đợi"},
-        {"co": "CO1", "clo": "CLO1.2", "content": "Ứng dụng cây nhị phân tìm kiếm và bảng băm vào bài toán thực tế"},
-        {"co": "CO2", "clo": "CLO2.1", "content": "Phân tích độ phức tạp thời gian Big-O của các thuật toán sắp xếp"},
-    ],
-    "learning_material": [
-        {
-            "name": "Giáo trình Cấu trúc dữ liệu & Giải thuật - ĐH Mở TP.HCM (2023)",
-            "type_material": {"name": "Giáo trình"},
-        },
-        {
-            "name": "Introduction to Algorithms, 4th Edition - Cormen et al. (2022)",
-            "type_material": {"name": "Tài liệu tham khảo"},
-        },
-    ],
-    "assessment_method": [
-        {
-            "type_assessment": {"id": 1, "name": "Đánh giá quá trình/Formative assessment"},
-            "assessment_methods": [
-                {
-                    "name": "A.1.1",
-                    "time": "",
-                    "course_learning_outcomes": [],
-                    "weight": None,
-                }
-            ],
-        },
-        {
-            "type_assessment": {"id": 2, "name": "Đánh giá giữa kỳ/Mid-term assessment"},
-            "assessment_methods": [
-                {
-                    "name": "Bài tập lớn và vấn đáp",
-                    "time": "Nhận đề tài tuần thứ 3 môn học và chấm vấn đáp 2 tuần thực hành cuối.",
-                    "course_learning_outcomes": [
-                        {"id": 3, "position": 3},
-                        {"id": 4, "position": 4},
-                        {"id": 5, "position": 5},
-                        {"id": 6, "position": 6},
-                    ],
-                    "weight": 40,
-                }
-            ],
-        },
-        {
-            "type_assessment": {"id": 3, "name": "Đánh giá cuối kỳ/End-of-course assessment"},
-            "assessment_methods": [
-                {
-                    "name": "Thi lý thuyết",
-                    "time": "Sau khi kết thúc môn học và theo lịch thi của phòng khảo thí.",
-                    "course_learning_outcomes": [
-                        {"id": 1, "position": 1},
-                        {"id": 2, "position": 2},
-                        {"id": 3, "position": 3},
-                        {"id": 4, "position": 4},
-                    ],
-                    "weight": 60,
-                }
-            ],
-        },
-    ],
-    "teaching_sessions": [
-        {
-            "session_no": 1,
-            "content": "Chương 1. Tổng quan mẫu thiết kế\n1.1. Tổng quan\n1.2. Các loại mẫu thiết kế của GoF\n1.3. Cấu trúc mẫu thiết kế\n1.4. Các nguyên lý thiết kế",
-            "course_learning_outcomes": [{"id": 1, "position": 1}, {"id": 2, "position": 2}],
-            "session_activities": [
-                {
-                    "name": "Hoạt động trên lớp (Offline)",
-                    "content": "Giảng viên:\n+ Giới thiệu đề cương chi tiết.\n+ Thuyết giảng\n+ Đặt câu hỏi, bài tập.\nSinh viên:\n+ Nghe giảng, giải bài tập, ghi chú.",
-                    "hours": 0,
-                },
-                {
-                    "name": "Hoạt động trực tuyến (Online)",
-                    "content": "",
-                    "hours": 0,
-                },
-                {
-                    "name": "Tự học (Self-study)",
-                    "content": "Xem bài giảng, đúc kết các kiến thức trọng tâm, tìm hiểu các kiến thức liên quan.\n+Trên hệ thống LMS: trả lời các câu hỏi trắc nghiệm lý thuyết, tham gia diễn đàn.",
-                    "hours": 11,
-                },
-            ],
-            "assessments": [{"name": "A2.1"}, {"name": "A3.1"}],
-            "learning_materials": [{"name": "1"}, {"name": "2"}],
-            "schedule_group": {"name": "Lớp buổi sáng"},
-        },
-        {
-            "session_no": 2,
-            "content": "Chương 2. Các mẫu kiến tạo (creational patterns)\n2.1. Tổng quan\n2.2. Mẫu Singleton\n2.3. Mẫu Factory Method\n2.4. Mẫu Abstract Method",
-            "course_learning_outcomes": [{"id": 1, "position": 1}, {"id": 2, "position": 2}, {"id": 3, "position": 3}],
-            "session_activities": [
-                {
-                    "name": "Hoạt động trên lớp (Offline)",
-                    "content": "Giảng viên:\n+ Thuyết giảng\n+ Hướng dẫn demo.\nSinh viên:\n+ Thực hành theo mẫu.",
-                    "hours": 0,
-                },
-                {
-                    "name": "Hoạt động trực tuyến (Online)",
-                    "content": "",
-                    "hours": 0,
-                },
-                {
-                    "name": "Tự học (Self-study)",
-                    "content": "Xem bài giảng, đúc kết các kiến thức trọng tâm.\n+Trên hệ thống LMS: trả lời trắc nghiệm.",
-                    "hours": 11,
-                },
-            ],
-            "assessments": [{"name": "A2.1"}, {"name": "A3.1"}],
-            "learning_materials": [{"name": "1"}, {"name": "2"}],
-            "schedule_group": {"name": "Lớp buổi sáng"},
-        },
-    ],
-}
 
 
 class PreviewBuilder:
@@ -179,7 +37,7 @@ class PreviewBuilder:
             sub_position = cls._resolve_sub_position(block)
 
         temp_block = cls._clone_block_with_style(block, style_config, block_config)
-        data_context, sub_sections_map = cls._build_data_context(syllabus)
+        data_context, sub_sections_map = cls._build_data_context(syllabus, block=temp_block)
         block_layout = dict(getattr(temp_block.template, "block_layout", {}) or {})
         if block_config and block_config.get("label_overrides"):
             tbl_code = (temp_block.config or {}).get("table_code") or (temp_block.config or {}).get("code") or temp_block.code.lower()
@@ -279,23 +137,24 @@ class PreviewBuilder:
         return temp
 
     @classmethod
-    def _build_data_context(cls, syllabus: Syllabus | None) -> tuple[dict, dict]:
+    def _build_data_context(
+        cls,
+        syllabus: Syllabus | None,
+        block: TemplateBlock | None = None,
+    ) -> tuple[dict, dict]:
+        sample_ctx, sample_subs = build_sample_context([block] if block else None)
         if not syllabus:
-            syllabus = Syllabus.objects.first()
+            return sample_ctx, sample_subs
 
         data_ctx = {}
-        sub_sections_map = {}
-        if syllabus:
-            try:
-                from handlers.data_mapper import SyllabusDataMapper
-                data_ctx = SyllabusDataMapper(syllabus).build()
-            except Exception:
-                data_ctx = {}
-            renderer = ShellDocxRenderer()
-            sub_sections_map = renderer._extract_sub_sections(syllabus)
-
-        merged_context = {**copy.deepcopy(DEFAULT_PREVIEW_CONTEXT), **data_ctx}
-        return merged_context, sub_sections_map
+        try:
+            from handlers.data_mapper import SyllabusDataMapper
+            data_ctx = SyllabusDataMapper(syllabus).build()
+        except Exception:
+            data_ctx = {}
+        renderer = ShellDocxRenderer()
+        sub_sections_map = renderer._extract_sub_sections(syllabus)
+        return {**sample_ctx, **data_ctx}, (sub_sections_map or sample_subs)
 
     @classmethod
     def _serialize_body(cls, body_elem: etree._Element) -> list[dict]:

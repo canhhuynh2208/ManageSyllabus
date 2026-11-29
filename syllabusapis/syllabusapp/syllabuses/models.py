@@ -165,6 +165,14 @@ class TemplateSyllabus(BaseModel):
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
 
+    @property
+    def is_published(self) -> bool:
+        return bool(self.is_active or self.layout_published_at)
+
+    @property
+    def status(self) -> str:
+        return "Published" if self.is_published else "Draft"
+
 
 class TemplateBlock(BaseModel):
     """
@@ -335,7 +343,7 @@ class TemplateSubSection(BaseModel):
         ordering = ['position']
 
 class TemplateTextSubSection(TemplateSubSection):
-    display_mode = models.CharField(max_length=50, default="input", null=True, blank=True)
+    display_mode = models.CharField(max_length=50, default="textarea", null=True, blank=True)
     place_holder = models.CharField(max_length=100, null=True, blank=True)
 
 class TemplateTableSubSection(TemplateSubSection):
@@ -395,7 +403,6 @@ class SyllabusSignature(models.Model):
     status = models.CharField(max_length=20, choices=SignatureStatus.choices, default=SignatureStatus.SIGNED)
     signed_at = models.DateTimeField(auto_now_add=True)
     comments = models.TextField(null=True, blank=True)
-    is_active = models.BooleanField(default=True)
 
     class Meta:
         unique_together = ('syllabus', 'role')
@@ -447,7 +454,7 @@ class SubSection(BaseModel):
 
 class TextSubSection(SubSection):
     content = models.TextField(null=True, blank=True)
-    display_mode = models.CharField(max_length=50, default="input", null=True, blank=True)
+    display_mode = models.CharField(max_length=50, default="textarea", null=True, blank=True)
     place_holder = models.CharField(max_length=100, null=True, blank=True)
 
 class SelectionSubSection(SubSection):

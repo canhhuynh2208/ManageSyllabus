@@ -3,7 +3,6 @@ import {
   Button,
   Input,
   Tag,
-  Badge,
   Tooltip,
   Popconfirm,
 } from "antd";
@@ -12,10 +11,9 @@ import {
   SaveOutlined,
   SendOutlined,
   EyeOutlined,
-  DownloadOutlined,
   PlusOutlined,
   FileWordOutlined,
-  ColumnHeightOutlined,
+  FormatPainterOutlined,
   UndoOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
@@ -57,12 +55,11 @@ const TemplateStudioHeader = ({
   templateName,
   version,
   publishedAt,
-  isActive,
+  isPublished: isPublishedProp,
   syncStatus,
   hasUnsavedChanges,
   actionLoading,
   canRollback,
-  previewUrl,
   onBack,
   onReload,
   onSaveManual,
@@ -72,7 +69,6 @@ const TemplateStudioHeader = ({
   onOpenBulkSpacingModal,
   onRollbackBulkSpacing,
   onOpenDocxPreview,
-  onDownloadDocx,
   onPublish,
 }) => {
   const [localName, setLocalName] = useState(templateName || "");
@@ -84,6 +80,7 @@ const TemplateStudioHeader = ({
   const canSave = Boolean(
     hasUnsavedChanges ?? (syncStatus === "unsaved" || syncStatus === "error"),
   );
+  const isPublished = Boolean(isPublishedProp || publishedAt);
 
   const handleBlur = () => {
     if (localName.trim() === templateName) return;
@@ -98,47 +95,60 @@ const TemplateStudioHeader = ({
   return (
     <div className="bg-white p-4 rounded-xl shadow-xs mb-6 border border-gray-200 space-y-3">
       {/* Hàng 1: Tiêu đề Template, Metadata & Nhóm nút Hành động (Lưu, Ban hành, Xem trước) */}
-      <div className="flex flex-wrap justify-between items-center gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex flex-wrap lg:flex-nowrap justify-between items-center gap-3">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
           <Button
             type="text"
             icon={<ArrowLeftOutlined />}
             onClick={onBack}
             title="Quay lại danh sách"
+            className="shrink-0"
           />
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-gray-500 font-medium text-sm">Studio Template:</span>
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <span className="text-gray-500 font-medium text-sm whitespace-nowrap">
+              Studio Template:
+            </span>
             <Input
               value={localName}
               onChange={(e) => setLocalName(e.target.value)}
               onBlur={handleBlur}
               onKeyDown={handleKeyDown}
-              className="font-bold text-gray-800 text-lg border-none shadow-none bg-transparent hover:bg-gray-100 focus:bg-white px-2 py-0 rounded max-w-sm"
+              style={{
+                width: `${Math.min(Math.max((localName || "").length + 3, 14), 30)}ch`,
+              }}
+              className="font-bold text-gray-800 text-lg border-none shadow-none bg-transparent hover:bg-gray-100 focus:bg-white px-2 py-0 rounded"
               placeholder="Tên đề cương mẫu..."
             />
             {version && (
-              <Tag color="blue">
+              <Tag color="blue" className="m-0">
                 {String(version).toLowerCase().startsWith("v")
                   ? version
                   : `v${version}`}
               </Tag>
             )}
-            {publishedAt || isActive ? (
-              <Badge status="success" text="Đã ban hành" />
+            {isPublished ? (
+              <Tooltip
+                title={
+                  publishedAt
+                    ? `Ban hành lúc ${new Date(publishedAt).toLocaleString("vi-VN")}`
+                    : "Đề cương mẫu đã được ban hành"
+                }
+              >
+                <Tag color="success" icon={<CheckCircleOutlined />} className="m-0">
+                  Đã ban hành
+                </Tag>
+              </Tooltip>
             ) : (
-              <Badge status="warning" text="Bản nháp (Draft)" />
-            )}
-            {isActive ? (
-              <Tag color="success">Active</Tag>
-            ) : (
-              <Tag color="default">InActive</Tag>
+              <Tag color="warning" icon={<ClockCircleOutlined />} className="m-0">
+                Bản nháp
+              </Tag>
             )}
             <SyncStatusTag status={syncStatus} />
           </div>
         </div>
 
-        {/* Nhóm nút chính: Xem trước DOCX, Tải về, Lưu và Ban hành */}
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* Nhóm nút chính: Xem trước DOCX, Lưu và Ban hành */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <Button
             type="primary"
             icon={<EyeOutlined />}
@@ -149,20 +159,11 @@ const TemplateStudioHeader = ({
             Xem trước DOCX
           </Button>
 
-          {previewUrl && (
-            <Button
-              icon={<DownloadOutlined />}
-              onClick={onDownloadDocx}
-            >
-              Tải DOCX
-            </Button>
-          )}
-
           <Tooltip
             title={
               canSave
-                ? "Lưu thay đổi cấu trúc và tên mẫu"
-                : "Không có thay đổi cấu trúc hoặc tên mẫu cần lưu"
+                ? "Lưu và gửi thông báo cập nhật đến các đề cương"
+                : "Không có thay đổi cấu trúc hoặc định dạng cần thông báo"
             }
           >
             <Button
@@ -177,45 +178,31 @@ const TemplateStudioHeader = ({
             </Button>
           </Tooltip>
 
-          <Popconfirm
-            title="Xác nhận Ban hành Đề cương mẫu?"
-            description="Tất cả Giảng viên đang mở đề cương của Template này sẽ nhận thông báo cập nhật qua SSE."
-            okText="Đồng ý ban hành"
-            cancelText="Hủy"
-            onConfirm={onPublish}
-            disabled={Boolean(publishedAt || isActive)}
-          >
-            <Tooltip
-              title={
-                publishedAt || isActive
-                  ? "Đề cương mẫu này đã được ban hành."
-                  : "Ban hành đề cương mẫu cho toàn bộ hệ thống"
-              }
+          {!isPublished && (
+            <Popconfirm
+              title="Xác nhận Ban hành Đề cương mẫu?"
+              description="Tất cả Giảng viên đang mở đề cương của Template này sẽ nhận thông báo cập nhật qua SSE."
+              okText="Đồng ý ban hành"
+              cancelText="Hủy"
+              onConfirm={onPublish}
             >
-              <Button
-                type="primary"
-                className={
-                  publishedAt || isActive
-                    ? "bg-gray-200 text-gray-400 border-gray-300 cursor-not-allowed"
-                    : "bg-green-600 hover:bg-green-700"
-                }
-                icon={<SendOutlined />}
-                loading={actionLoading}
-                disabled={Boolean(publishedAt || isActive)}
-              >
-                {publishedAt || isActive ? "Đã ban hành" : "Ban hành"}
-              </Button>
-            </Tooltip>
-          </Popconfirm>
+              <Tooltip title="Ban hành đề cương mẫu cho toàn bộ hệ thống">
+                <Button
+                  type="primary"
+                  className="bg-green-600 hover:bg-green-700"
+                  icon={<SendOutlined />}
+                  loading={actionLoading}
+                >
+                  Ban hành
+                </Button>
+              </Tooltip>
+            </Popconfirm>
+          )}
         </div>
       </div>
 
-      {/* Hàng 2: Thanh công cụ thiết kế (Thêm phần lớn, Header & Footer, Spacing, Tải lại) */}
+      {/* Hàng 2: Thanh công cụ thiết kế cố định bố cục (Trái: Cấu trúc mẫu | Phải: Định dạng hàng loạt) */}
       <div className="pt-2.5 border-t border-gray-100 flex flex-wrap justify-between items-center gap-2">
-        <p className="text-xs text-gray-400 m-0">
-          Hệ thống Block-based Template Studio chuẩn NĐ 30/2020 &amp; Mẫu HCMOU
-        </p>
-
         <div className="flex items-center gap-2 flex-wrap">
           <Tooltip title="Tải lại dữ liệu">
             <Button icon={<ReloadOutlined />} onClick={onReload} disabled={actionLoading} />
@@ -236,23 +223,32 @@ const TemplateStudioHeader = ({
           >
             Header &amp; Footer
           </Button>
+        </div>
 
+        <div className="flex items-center gap-2 flex-wrap">
           <Button
-            icon={<ColumnHeightOutlined />}
+            icon={<FormatPainterOutlined />}
             onClick={onOpenBulkSpacingModal}
           >
-            Khoảng cách hàng loạt
+            Định dạng hàng loạt
           </Button>
 
-          {canRollback && (
+          <Tooltip
+            title={
+              canRollback
+                ? "Hoàn tác thao tác định dạng hàng loạt gần nhất"
+                : "Chưa có thao tác định dạng hàng loạt để hoàn tác"
+            }
+          >
             <Button
-              danger
+              danger={canRollback}
               icon={<UndoOutlined />}
               onClick={onRollbackBulkSpacing}
+              disabled={!canRollback || actionLoading}
             >
-              Hoàn tác spacing
+              Hoàn tác định dạng
             </Button>
-          )}
+          </Tooltip>
         </div>
       </div>
     </div>

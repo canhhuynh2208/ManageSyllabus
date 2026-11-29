@@ -168,4 +168,62 @@ class AdminUserManagementTestCase(TestCase):
         self.assertTrue(self.regular_user.is_active)
         self.assertTrue(self.regular_user.active)
 
+    def test_authenticated_can_read_catalog_endpoints(self):
+        self.client.force_authenticate(user=self.regular_user)
+        for url in [
+            "/type-requirements/",
+            "/learning-materials/",
+            "/type-learning-materials/",
+            "/schedule-groups/",
+            "/training-programs/",
+        ]:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, status.HTTP_200_OK, msg=url)
+
+    def test_admin_can_create_training_program(self):
+        from syllabuses.models import Major
+        from syllabuses.serializer import MajorSerializer
+
+        major = Major.objects.create(name="Khoa hoc may tinh", code="CS01", faculty=self.faculty)
+        self.client.force_authenticate(user=self.admin_user)
+        response = self.client.post(
+            "/training-programs/",
+            {
+                "name": "CTDT KTPM",
+                "academic_year": 2026,
+                "major": MajorSerializer(major).data,
+                "inherit_from_id": None,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_sse_accepts_valid_query_token(self):
+        from oauth2_provider.models import AccessToken, get_application_model
+
+        Application = get_application_model()
+        app = Application.objects.create(
+            name="TestSseApp",
+            client_type=Application.CLIENT_CONFIDENTIAL,
+            authorization_grant_type=Application.GRANT_PASSWORD,
+        )
+        AccessToken.objects.create(
+            user=self.regular_user,
+            application=app,
+            token="valid_sse_tok_123",
+            expires=timezone.now() + timedelta(hours=1),
+            scope="read write",
+        )
+        mock_pubsub = MagicMock()
+        mock_pubsub.listen.return_value = iter([{"type": "message", "data": b'{"action":"sync_completed"}'}])
+        mock_redis = MagicMock()
+        mock_redis.pubsub.return_value = mock_pubsub
+
+        with patch("syllabuses.views.redis.StrictRedis", return_value=mock_redis):
+            response = self.client.get("/sse/sync-stream/?token=valid_sse_tok_123")
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertIn("text/event-stream", response["Content-Type"])
+            chunks = list(response.streaming_content)
+            self.assertTrue(any(b"sync_completed" in c for c in chunks))
+
 

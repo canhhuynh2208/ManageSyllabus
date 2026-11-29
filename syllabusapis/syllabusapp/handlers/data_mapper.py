@@ -416,10 +416,36 @@ class SyllabusDataMapper:
             props.update(self._extract_nested_relations(rel_instance, rel_prefix))
         return props
 
+    def _extract_dict_scalars(self, syllabus_json: dict) -> dict:
+        scalars = {}
+        subject = syllabus_json.get("subject") or {}
+        if isinstance(subject, dict):
+            if subject.get("name"):
+                scalars["SUBJECT_NAME"] = str(subject["name"])
+            if subject.get("code"):
+                scalars["SUBJECT_CODE"] = str(subject["code"])
+            credit = subject.get("credit") or {}
+            if isinstance(credit, dict):
+                th = int(credit.get("number_theory") or 0)
+                pr = int(credit.get("number_practice") or 0)
+                st = int(credit.get("hour_self_study") or 0)
+                scalars.setdefault("CREDIT_TOTAL", str(th + pr))
+                scalars.setdefault("CREDIT_THEORY", str(th))
+                scalars.setdefault("CREDIT_PRACTICE", str(pr))
+                scalars.setdefault("CREDIT_SELF_STUDY", str(st))
+        if syllabus_json.get("faculty_name"):
+            scalars["FACULTY_NAME"] = str(syllabus_json["faculty_name"])
+            scalars.setdefault("FACULTY", str(syllabus_json["faculty_name"]))
+        if syllabus_json.get("lecturer_name"):
+            scalars["LECTURER_NAME"] = str(syllabus_json["lecturer_name"])
+        return scalars
+
     def build(self) -> dict:
         """Gom toàn bộ dữ liệu trả về 1 dictionary context phẳng duy nhất."""
         if isinstance(self.syllabus, dict):
-            return _build_data_context(self.syllabus)
+            context = self._extract_dict_scalars(self.syllabus)
+            context.update(_build_data_context(self.syllabus))
+            return context
 
         context = {}
         context.update(self._extract_model_attributes(self.syllabus))

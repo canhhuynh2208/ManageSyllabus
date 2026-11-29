@@ -17,7 +17,7 @@ import {
   CopyOutlined,
   CheckCircleOutlined,
   BuildOutlined,
-  CloseCircleOutlined,
+  ClockCircleOutlined,
   SearchOutlined,
   WarningOutlined,
 } from "@ant-design/icons";
@@ -161,86 +161,80 @@ const TemplateManagement = () => {
       title: "Trạng thái",
       dataIndex: "status",
       key: "status",
-      width: 120,
-      render: (status) => {
-        let color =
-          status === "Published"
-            ? "green"
-            : status === "Draft"
-              ? "orange"
-              : "default";
-        return <Tag color={color}>{status}</Tag>;
-      },
-    },
-    {
-      title: "Sử dụng chính",
-      dataIndex: "is_active",
-      key: "is_active",
       width: 150,
-      render: (isActive) =>
-        isActive ? (
+      render: (status, record) => {
+        const isPublished = Boolean(
+          status === "Published" || record?.is_active || record?.layout_published_at,
+        );
+        return isPublished ? (
           <Tag color="success" icon={<CheckCircleOutlined />}>
-            Active
+            Đã ban hành
           </Tag>
         ) : (
-          <Tag color="warning" icon={<CloseCircleOutlined />}>
-            InActive
+          <Tag color="warning" icon={<ClockCircleOutlined />}>
+            Bản nháp
           </Tag>
-        ),
+        );
+      },
     },
     {
       title: "Hành động",
       key: "action",
       width: 250,
       fixed: "right",
-      render: (_, record) => (
-        <Space>
-          <Button
-            type="primary"
-            size="small"
-            className="bg-indigo-600 hover:bg-indigo-700"
-            icon={<BuildOutlined />}
-            title="Studio Thiết kế & Định dạng Template"
-            onClick={() => nav(`/specialist/templates/${record.id}/builder`)}
-          >
-            Studio
-          </Button>
-          <Button
-            type="text"
-            className="text-blue-500"
-            icon={<EditOutlined />}
-            title="Sửa thông tin"
-            onClick={() => {
-              form.setFieldsValue(record);
-              setIsModalVisible(true);
-            }}
-          />
-          <Button
-            type="text"
-            icon={<CopyOutlined />}
-            title="Nhân bản"
-            onClick={() => handleClone(record.id)}
-          />
-          <Button
-            type="text"
-            className={record.is_active ? "text-gray-300 cursor-not-allowed" : "text-green-600"}
-            icon={<CheckCircleOutlined />}
-            title={record.is_active ? "Mẫu đề cương này đã được ban hành" : "Ban hành"}
-            disabled={record.is_active}
-            onClick={() => {
-              if (record.is_active) return;
-              handlePublish(record.id, record);
-            }}
-          />
-          <Button
-            type="text"
-            danger
-            icon={<DeleteOutlined />}
-            title="Xóa"
-            onClick={() => handleDelete(record.id)}
-          />
-        </Space>
-      ),
+      render: (_, record) => {
+        const isPublished = Boolean(
+          record?.status === "Published" || record?.is_active || record?.layout_published_at,
+        );
+        return (
+          <Space>
+            <Button
+              type="primary"
+              size="small"
+              className="bg-indigo-600 hover:bg-indigo-700"
+              icon={<BuildOutlined />}
+              title="Studio Thiết kế & Định dạng Template"
+              onClick={() => nav(`/specialist/templates/${record.id}/builder`)}
+            >
+              Studio
+            </Button>
+            <Button
+              type="text"
+              className="text-blue-500"
+              icon={<EditOutlined />}
+              title="Sửa thông tin"
+              onClick={() => {
+                form.setFieldsValue(record);
+                setIsModalVisible(true);
+              }}
+            />
+            <Button
+              type="text"
+              icon={<CopyOutlined />}
+              title="Nhân bản"
+              onClick={() => handleClone(record.id)}
+            />
+            <Button
+              type="text"
+              className={isPublished ? "text-gray-300 cursor-not-allowed" : "text-green-600"}
+              icon={<CheckCircleOutlined />}
+              title={isPublished ? "Mẫu đề cương này đã được ban hành" : "Ban hành"}
+              disabled={isPublished}
+              onClick={() => {
+                if (isPublished) return;
+                handlePublish(record.id, record);
+              }}
+            />
+            <Button
+              type="text"
+              danger
+              icon={<DeleteOutlined />}
+              title="Xóa"
+              onClick={() => handleDelete(record.id)}
+            />
+          </Space>
+        );
+      },
     },
   ];
 

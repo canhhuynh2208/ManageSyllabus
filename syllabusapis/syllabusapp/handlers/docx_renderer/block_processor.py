@@ -420,15 +420,28 @@ class BlockProcessor:
             if tbl_sub and tbl_sub.data:
                 return tbl_sub.data if isinstance(tbl_sub.data, dict) else json.loads(tbl_sub.data)
 
+        schema = None
         from syllabuses.models import TemplateTableSubSection
         tpl_sub = TemplateTableSubSection.objects.filter(
             main_section__template_id=block.template_id,
             code=table_code,
         ).first()
         if tpl_sub and tpl_sub.table_schema:
-            return tpl_sub.table_schema
+            schema = tpl_sub.table_schema
+        elif (block.config or {}).get("table_schema"):
+            schema = (block.config or {}).get("table_schema")
 
-        return (block.config or {}).get("table_schema")
+        if schema is not None:
+            if not syllabus:
+                from handlers.sample_data import fill_sample_table_cells
+                return fill_sample_table_cells(schema)
+            return schema
+
+        if not syllabus and not (block.xml_template and "<w:tbl" in block.xml_template):
+            from handlers.sample_data import get_default_sample_table_schema
+            return get_default_sample_table_schema()
+
+        return None
 
     @classmethod
     def _create_dynamic_table(

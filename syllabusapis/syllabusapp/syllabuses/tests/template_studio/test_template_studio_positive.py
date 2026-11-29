@@ -946,6 +946,30 @@ class TemplateBlockPreviewInlineTestCase(TestCase):
         self.assertEqual(col.default_value, "Updated")
         self.assertEqual(col.column_key, "custom_clo_edit_001")
 
+    def test_batch_save_clears_stale_draft_block_styles_and_configs(self):
+        """Batch save style_config mới phải xóa block_styles/block_configs cũ để renderer dùng style mới."""
+        self.template.block_layout = {
+            "block_styles": {self.credit_block.code: {"title_style": {"font_size_pt": 9}}},
+            "block_configs": {self.credit_block.code: {"display_type": "INLINE"}},
+        }
+        self.template.save(update_fields=["block_layout"])
+
+        self.client.force_authenticate(user=self.admin_user)
+        url = f"/templates/{self.template.id}/blocks/{self.credit_block.id}/batch-save/"
+        payload = {
+            "style_config": {"title_style": {"font_size_pt": 15, "bold": False}},
+            "config": {"code": "credit", "table_code": "credit", "display_type": "TABLE"},
+        }
+        res = self.client.post(url, payload, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+        self.template.refresh_from_db()
+        layout = self.template.block_layout or {}
+        self.assertNotIn(self.credit_block.code, layout.get("block_styles", {}))
+        self.assertNotIn(self.credit_block.code, layout.get("block_configs", {}))
+        self.credit_block.refresh_from_db()
+        self.assertEqual(self.credit_block.style_config["title_style"]["font_size_pt"], 15)
+
 
 
 class MainSectionStyleTestCase(TestCase):
@@ -1342,6 +1366,54 @@ class BulkSpacingTestCase(TestCase):
         self.assertEqual(self.block1.style_config["content_style"]["space_after_pt"], 12)
         self.assertNotIn("space_after_pt", self.block2.style_config.get("content_style", {}))
 
+    def test_bulk_full_style_selected_blocks_and_rollback(self):
+        payload = {
+            "scope": "selected",
+            "scope_value": [self.block2.id],
+            "title_style": {"font_name": "Arial", "font_size_pt": 14, "bold": True},
+            "content_style": {"font_name": "Times New Roman", "alignment": "JUSTIFY", "color": "#1F2937"},
+            "overwrite": True,
+        }
+        res = self.client.post(self.url, payload, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data.get("updated_count"), 1)
+
+        self.block1.refresh_from_db()
+        self.block2.refresh_from_db()
+        self.assertEqual(self.block1.style_config["content_style"]["font_name"], "Arial")
+        self.assertEqual(self.block2.style_config["title_style"]["font_name"], "Arial")
+        self.assertEqual(self.block2.style_config["title_style"]["font_size_pt"], 14)
+        self.assertEqual(self.block2.style_config["content_style"]["font_name"], "Times New Roman")
+        self.assertEqual(self.block2.style_config["content_style"]["alignment"], "JUSTIFY")
+
+        rollback_res = self.client.post(self.rollback_url)
+        self.assertEqual(rollback_res.status_code, status.HTTP_200_OK)
+        self.block2.refresh_from_db()
+        self.assertEqual(self.block2.style_config["content_style"]["font_name"], "Calibri")
+        self.assertNotIn("title_style", self.block2.style_config)
+
+    def test_bulk_reset_to_default_and_rollback(self):
+        self.block1.style_config = {
+            "title_style": {"bold": True, "font_size_pt": 15},
+            "content_style": {"font_name": "Arial", "line_spacing": 2.0},
+        }
+        self.block1.save(update_fields=["style_config"])
+
+        res = self.client.post(
+            self.url,
+            {"scope": "all", "reset_default": True, "reset_title": True, "reset_content": True},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(res.data.get("can_rollback"))
+        self.block1.refresh_from_db()
+        self.assertEqual(self.block1.style_config, {})
+
+        rollback_res = self.client.post(self.rollback_url)
+        self.assertEqual(rollback_res.status_code, status.HTTP_200_OK)
+        self.block1.refresh_from_db()
+        self.assertEqual(self.block1.style_config["title_style"]["font_size_pt"], 15)
+
 
 
 class TemplateBlockSyncServiceTestCase(TestCase):
@@ -1694,6 +1766,222 @@ class TemplateSyncGuardTestCase(TestCase):
             res = self.api_client.put(f"/templates/{self.template.id}/", payload, format="json")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         mock_sync.assert_called_once_with(self.template)
+
+    def test_text_subsection_defaults_to_textarea_and_syncs_only_own_template(self):
+        from syllabuses.models import MainSection, TemplateTextSubSection, TextSubSection
+        from services.synchronize_service import TemplateSyncService
+
+        old_tpl = TemplateSyllabus.objects.create(name="Template Old Text", version="v1.0", is_active=True)
+        old_main = TemplateMainSection.objects.create(template=old_tpl, code="MAIN_01", name="I", position=1)
+        TemplateTextSubSection.objects.create(
+            main_section=old_main, code="SUB_01", name="1. Mô tả", type="text", position=1, display_mode="input"
+        )
+        old_syllabus = Syllabus.objects.create(
+            name="Đề cương cũ",
+            template=old_tpl,
+            subject=self.syllabus.subject,
+            faculty=self.syllabus.faculty,
+            lecturer=self.syllabus.lecturer,
+        )
+        old_sec = MainSection.objects.create(syllabus=old_syllabus, code="MAIN_01", name="I", position=1)
+        old_text = TextSubSection.objects.create(
+            main_section=old_sec, code="SUB_01", name="1. Mô tả", type="text", position=1, display_mode="input"
+        )
+
+        new_sec = MainSection.objects.create(syllabus=self.syllabus, code="MAIN_01", name="I", position=1)
+        new_text = TextSubSection.objects.create(
+            main_section=new_sec, code="SUB_01", name="1. Mô tả", type="text", position=1, display_mode="input"
+        )
+
+        self.api_client.force_authenticate(user=self.admin_user)
+        tpl_res = self.api_client.get(f"/templates/{self.template.id}/")
+        mains = list(tpl_res.data["main_sections"])
+        mains[0]["sub_sections"][0]["display_mode"] = "textarea"
+        mains[0]["sub_sections"].append({
+            "name": "2. Mục mới mặc định",
+            "code": "CUSTOM_TEXT_NEW",
+            "type": "text",
+            "position": 2,
+            "place_holder": "2. Mục mới mặc định",
+        })
+        res = self.api_client.put(
+            f"/templates/{self.template.id}/",
+            {"name": tpl_res.data["name"], "version": tpl_res.data["version"], "main_sections": mains},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+        TemplateSyncService.sync(self.template)
+        new_text.refresh_from_db()
+        old_text.refresh_from_db()
+        self.assertEqual(new_text.display_mode, "textarea")
+        self.assertEqual(old_text.display_mode, "input")
+        created_new = TextSubSection.objects.get(main_section=new_sec, code="CUSTOM_TEXT_NEW")
+        self.assertEqual(created_new.display_mode, "textarea")
+
+
+class SampleSyllabusPreviewTestCase(TestCase):
+    """Kiểm thử preview block và template sử dụng sample_syllabus.json độc lập với DB Syllabus."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.admin_user = User.objects.create_user(
+            username="sample_preview_admin",
+            password="AdminPassword123@",
+            user_role=User.UserRole.ADMIN,
+        )
+        self.template = TemplateSyllabus.objects.create(
+            name="Sample Preview Template",
+            version="v1.0",
+        )
+        self.main_sec = TemplateMainSection.objects.create(
+            template=self.template,
+            code="MAIN_SAMPLE",
+            name="Phần mẫu",
+            position=1,
+        )
+
+    def test_sample_syllabus_json_has_no_duplicate_subsections(self):
+        from handlers.sample_data import load_sample_syllabus_json
+
+        sample = load_sample_syllabus_json()
+        codes = [
+            sub.get("code")
+            for ms in sample.get("main_sections", [])
+            for sub in ms.get("sub_sections", [])
+        ]
+        self.assertEqual(len(codes), len(set(codes)))
+        for expected in [
+            "english_title",
+            "teaching_methods",
+            "sample_custom_table",
+            "lecturer_info",
+            "credit",
+            "requirement_subject",
+            "objective_outcomes",
+            "course_learning_outcomes",
+            "learning_material",
+            "assessment_method",
+            "teaching_sessions",
+        ]:
+            self.assertIn(expected, codes)
+
+    def test_preview_blocks_and_template_without_any_db_syllabus(self):
+        from handlers.preview_builder import PreviewBuilder
+        from syllabuses.models import Syllabus
+
+        Syllabus.objects.all().delete()
+        self.assertEqual(Syllabus.objects.count(), 0)
+
+        custom_text = TemplateBlock.objects.create(
+            template=self.template,
+            code="CUSTOM_TEXT_999",
+            name="Mục văn bản mới",
+            block_type="text",
+            xml_template='<w:p><w:r><w:t>Mục văn bản mới: </w:t></w:r><w:r><w:t>{{CUSTOM_TEXT_999}}</w:t></w:r></w:p>',
+            config={"code": "CUSTOM_TEXT_999"},
+            position=1,
+        )
+        custom_sel = TemplateBlock.objects.create(
+            template=self.template,
+            code="CUSTOM_SELECTION_999",
+            name="Mục lựa chọn mới",
+            block_type="selection",
+            xml_template='<w:p><w:r><w:t>Mục lựa chọn mới: </w:t></w:r><w:r><w:t>{{CUSTOM_SELECTION_999}}</w:t></w:r></w:p>',
+            config={"code": "CUSTOM_SELECTION_999"},
+            position=2,
+        )
+        custom_tbl = TemplateBlock.objects.create(
+            template=self.template,
+            code="CUSTOM_TABLE_999",
+            name="Bảng tùy biến mới",
+            block_type="table",
+            xml_template='<w:p><w:r><w:t>{{TABLE:CUSTOM_TABLE_999}}</w:t></w:r></w:p>',
+            config={
+                "code": "CUSTOM_TABLE_999",
+                "table_code": "CUSTOM_TABLE_999",
+                "table_schema": {
+                    "columns": [{"id": "c_1", "field": "c_1", "headerName": "Cột A"}],
+                    "rows": [{"id": "r_1", "c_1": ""}],
+                },
+            },
+            position=3,
+        )
+        ref_credit = TemplateBlock.objects.create(
+            template=self.template,
+            code="credit",
+            name="Số tín chỉ",
+            block_type="reference",
+            xml_template='<w:p><w:r><w:t>{{REF:credit}}</w:t></w:r></w:p>',
+            config={"code": "credit", "table_code": "credit", "display_type": "TABLE"},
+            position=4,
+        )
+
+        text_res = PreviewBuilder.build(custom_text, syllabus=None)
+        text_out = "".join(r["text"] for el in text_res["elements"] for r in el.get("runs", []))
+        self.assertIn("Nội dung văn bản mẫu", text_out)
+
+        sel_res = PreviewBuilder.build(custom_sel, syllabus=None)
+        sel_out = "".join(r["text"] for el in sel_res["elements"] for r in el.get("runs", []))
+        self.assertIn("Lựa chọn mẫu 1", sel_out)
+
+        tbl_res = PreviewBuilder.build(custom_tbl, syllabus=None)
+        tables = [el for el in tbl_res["elements"] if el.get("type") == "table"]
+        self.assertEqual(len(tables), 1)
+        self.assertTrue(bool(tables[0]["rows"][1]["cells"][0]["text"]))
+
+        credit_res = PreviewBuilder.build(ref_credit, syllabus=None)
+        credit_tables = [el for el in credit_res["elements"] if el.get("type") == "table"]
+        self.assertEqual(len(credit_tables), 1)
+
+        self.client.force_authenticate(user=self.admin_user)
+        resp = self.client.post(f"/templates/{self.template.id}/preview/", {}, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("preview_url", resp.data)
+
+    def test_style_config_patch_with_notify_triggers_notify_and_sync_when_active(self):
+        from unittest.mock import patch
+
+        self.template.is_active = True
+        self.template.save(update_fields=["is_active"])
+
+        self.client.force_authenticate(user=self.admin_user)
+        with patch("syllabuses.views.NotifyService.notify_template_updated") as mock_notify, \
+             patch("services.synchronize_service.TemplateSyncService.sync") as mock_sync:
+            res = self.client.patch(
+                f"/templates/{self.template.id}/style-config/",
+                {
+                    "block_layout": {"label_overrides": {"credit": {"credit_total": "TC"}}},
+                    "notify": True,
+                    "sync_syllabuses": True,
+                },
+                format="json",
+            )
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
+            mock_notify.assert_called_once()
+            mock_sync.assert_called_once()
+
+    def test_style_config_patch_with_notify_skips_sync_when_draft(self):
+        from unittest.mock import patch
+
+        self.template.is_active = False
+        self.template.save(update_fields=["is_active"])
+
+        self.client.force_authenticate(user=self.admin_user)
+        with patch("syllabuses.views.NotifyService.notify_template_updated") as mock_notify, \
+             patch("services.synchronize_service.TemplateSyncService.sync") as mock_sync:
+            res = self.client.patch(
+                f"/templates/{self.template.id}/style-config/",
+                {
+                    "block_layout": {"label_overrides": {}},
+                    "notify": True,
+                    "sync_syllabuses": True,
+                },
+                format="json",
+            )
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
+            mock_notify.assert_not_called()
+            mock_sync.assert_not_called()
 
 
 

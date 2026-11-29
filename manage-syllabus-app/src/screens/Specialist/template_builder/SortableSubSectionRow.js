@@ -15,6 +15,44 @@ const TYPE_COLORS = {
   text: "blue",
 };
 
+const hasStyleEntries = (styleObj) =>
+  Boolean(
+    styleObj &&
+      typeof styleObj === "object" &&
+      Object.values(styleObj).some((v) => v !== undefined && v !== null && v !== ""),
+  );
+
+const hasCustomBlockFormat = (block) => {
+  const styleCfg = block?.style_config || {};
+  if (hasStyleEntries(styleCfg.title_style) || hasStyleEntries(styleCfg.content_style)) {
+    return true;
+  }
+  const flatKeys = Object.entries(styleCfg).filter(
+    ([k]) => k !== "title_style" && k !== "content_style",
+  );
+  if (flatKeys.some(([, v]) => v !== undefined && v !== null && v !== "")) {
+    return true;
+  }
+  const cfg = block?.config || {};
+  if (cfg.display_type && cfg.display_type !== "TABLE") return true;
+  if (cfg.page_orientation && cfg.page_orientation !== "auto") return true;
+  if (cfg.column_widths_formula && String(cfg.column_widths_formula).trim()) return true;
+  return hasStyleEntries(cfg.cell_alignments);
+};
+
+const buildSubTitleStyle = (block) => {
+  const titleStyle = block?.style_config?.title_style || {};
+  const style = {};
+  if (titleStyle.font_name) style.fontFamily = titleStyle.font_name;
+  if (titleStyle.bold !== undefined) style.fontWeight = titleStyle.bold ? "bold" : "normal";
+  if (titleStyle.italic !== undefined) style.fontStyle = titleStyle.italic ? "italic" : "normal";
+  if (titleStyle.underline !== undefined) {
+    style.textDecoration = titleStyle.underline ? "underline" : "none";
+  }
+  if (titleStyle.color) style.color = titleStyle.color;
+  return style;
+};
+
 const SortableSubSectionRow = ({
   sub,
   sectionId,
@@ -57,7 +95,11 @@ const SortableSubSectionRow = ({
     e.target.blur();
   };
 
-  const tagColor = TYPE_COLORS[block?.block_type || sub.type] || "default";
+  const resolvedType = block?.block_type || sub.type || "text";
+  const tagColor = TYPE_COLORS[resolvedType] || "default";
+  const isPersistedBlock = typeof block?.id === "number";
+  const isFormatted = hasCustomBlockFormat(block);
+  const titlePreviewStyle = buildSubTitleStyle(block);
 
   return (
     <div
@@ -84,17 +126,30 @@ const SortableSubSectionRow = ({
           onChange={handleChange}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
+          style={titlePreviewStyle}
           className="font-medium text-gray-800 flex-1 max-w-md bg-transparent hover:bg-gray-50 focus:bg-white"
           placeholder="Nhập tên tiêu đề hiển thị..."
         />
 
         <Tag color={tagColor} className="uppercase text-xs shrink-0">
-          {block?.block_type || sub.type || "text"}
+          {resolvedType}
         </Tag>
+
+        {isFormatted && (
+          <Tag color="blue" className="text-[10px] m-0 shrink-0">
+            Đã định dạng
+          </Tag>
+        )}
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        <Tooltip title="Định dạng Block & Bảng (Font, Size, Cột, Căn lề, Display Type)">
+        <Tooltip
+          title={
+            isPersistedBlock
+              ? "Định dạng Block & Bảng (Font, Size, Cột, Căn lề, Display Type)"
+              : "Lưu cấu trúc mẫu trước khi định dạng tiểu mục mới"
+          }
+        >
           <Button
             size="small"
             type="primary"

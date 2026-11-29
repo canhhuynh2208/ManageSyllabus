@@ -31,56 +31,38 @@ const TextEditor = ({item, basePath}) => {
     </span>
   ) : null;
   const renderFormItem = () => {
-    switch (item.display_mode) {
-      case "readonly":
-        return (
-          <Form.Item
-            name={textPath}
-            label={CustomLabel}
-            style={{marginBottom: 0}}
-          >
-            <Input
-              readOnly
-              variant="borderless"
-              className="px-0 font-medium text-gray-800 text-sm"
-            />
-          </Form.Item>
-        );
-      case "textarea":
-        return (
-          <Form.Item
-            name={textPath}
-            label={CustomLabel}
-            style={{marginBottom: 0}}
-          >
-            <TextArea
-              rows={4}
-              style={inputStyle}
-              required
-              value={content}
-              onChange={(e) => handleChange(e, true)}
-              onBlur={(e) => handleBlur(e, true)}
-            />
-          </Form.Item>
-        );
-      case "input":
-      default:
-        return (
-          <Form.Item
-            name={textPath}
-            label={CustomLabel}
-            style={{marginBottom: 0}}
-          >
-            <Input
-              style={inputStyle}
-              value={content}
-              required
-              onChange={(e) => handleChange(e, false)}
-              onBlur={(e) => handleBlur(e, false)}
-            />
-          </Form.Item>
-        );
+    if (item.display_mode === "readonly") {
+      return (
+        <Form.Item
+          name={textPath}
+          label={CustomLabel}
+          style={{marginBottom: 0}}
+        >
+          <Input
+            readOnly
+            variant="borderless"
+            className="px-0 font-medium text-gray-800 text-sm"
+          />
+        </Form.Item>
+      );
     }
+
+    return (
+      <Form.Item
+        name={textPath}
+        label={CustomLabel}
+        style={{marginBottom: 0}}
+      >
+        <TextArea
+          autoSize={{minRows: 1, maxRows: 1000}}
+          style={inputStyle}
+          required
+          value={content}
+          onChange={(e) => handleChange(e, true)}
+          onBlur={(e) => handleBlur(e, true)}
+        />
+      </Form.Item>
+    );
   };
 
   return (

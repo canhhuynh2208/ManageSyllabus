@@ -66,6 +66,7 @@ export const useBlockDrawerHistory = ({
   const { pushSnapshot, undo, redo, reset, canUndo, canRedo } = useHistoryStack(40);
   const isRestoringRef = useRef(false);
   const isInitializedRef = useRef(false);
+  const initializedBlockKeyRef = useRef(null);
 
   const getCurrentSnapshot = useCallback(() => ({
     titleStyle: { ...titleStyle },
@@ -129,7 +130,15 @@ export const useBlockDrawerHistory = ({
   }, [getCurrentSnapshot, redo, applySnapshot]);
 
   useEffect(() => {
+    if (!isOpen) {
+      isInitializedRef.current = false;
+      initializedBlockKeyRef.current = null;
+      return;
+    }
     if (!block) return;
+    const blockKey = `${block.id ?? block.code ?? ""}`;
+    if (isInitializedRef.current && initializedBlockKeyRef.current === blockKey) return;
+    initializedBlockKeyRef.current = blockKey;
     const rawCfg = block.style_config || {};
     const initTitle = rawCfg.title_style || {};
     const initContent = rawCfg.content_style || (rawCfg.title_style ? {} : rawCfg);
@@ -187,7 +196,7 @@ export const useBlockDrawerHistory = ({
       pageOrientation: initOrientation,
     });
     isInitializedRef.current = true;
-  }, [block, blockLayout, customColumns, reset]);
+  }, [isOpen, block, blockLayout, customColumns, reset]);
 
   useEffect(() => {
     if (!isInitializedRef.current || isRestoringRef.current) return;

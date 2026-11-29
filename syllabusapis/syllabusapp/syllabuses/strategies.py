@@ -53,7 +53,7 @@ class DefaultStrategy(SubSectionStrategy):
 
 class TextStrategy(SubSectionStrategy):
     def upsert_template(self, main_sec, sub_data, existing_subs, sub_id):
-        display_mode = sub_data.pop('display_mode', None)
+        display_mode = sub_data.pop('display_mode', None) or 'textarea'
         place_holder = sub_data.pop('place_holder', None)
         base_data = self._get_base_data(sub_data)
         if sub_id and sub_id in existing_subs:
@@ -78,10 +78,10 @@ class TextStrategy(SubSectionStrategy):
             sub_instance.textsubsection.save()
 
     def clone(self, old_sub, new_main):
-        display_mode = ''
+        display_mode = 'textarea'
         place_holder = ''
         if hasattr(old_sub, 'templatetextsubsection'):
-            display_mode = old_sub.templatetextsubsection.display_mode
+            display_mode = old_sub.templatetextsubsection.display_mode or 'textarea'
             place_holder = old_sub.templatetextsubsection.place_holder
 
         return TemplateTextSubSection.objects.create(
@@ -92,8 +92,11 @@ class TextStrategy(SubSectionStrategy):
         )
 
     def init_syllabus_sub_section(self, tpl_sub, main_sec):
-        display_mode = tpl_sub.templatetextsubsection.display_mode if hasattr(tpl_sub, 'templatetextsubsection') else ''
-        place_holder = tpl_sub.templatetextsubsection.place_holder if hasattr(tpl_sub, 'templatetextsubsection') else ''
+        display_mode = 'textarea'
+        place_holder = ''
+        if hasattr(tpl_sub, 'templatetextsubsection'):
+            display_mode = tpl_sub.templatetextsubsection.display_mode or 'textarea'
+            place_holder = tpl_sub.templatetextsubsection.place_holder
         return TextSubSection.objects.create(
             main_section=main_sec, code=tpl_sub.code, type=tpl_sub.type,
             name=tpl_sub.name, position=tpl_sub.position,

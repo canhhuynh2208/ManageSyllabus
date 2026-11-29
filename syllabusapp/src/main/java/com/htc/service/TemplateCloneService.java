@@ -186,7 +186,7 @@ public class TemplateCloneService {
                         if (isCustom) {
                             CustomSubSectionStrategy strategy = customSubRegistry.get(oldSub.getType());
                             if (strategy != null) {
-                                strategy.cloneData(oldSub.getId(), newSub);
+                                strategy.cloneData(oldSub.getId(), newTplSub.getId(), newSub);
                             }
                         } else {
                             ReferencePlugin plugin = pluginRegistry.get(oldSub.getCode());

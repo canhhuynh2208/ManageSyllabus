@@ -65,26 +65,21 @@ class ShellDocxRenderer:
         doc = self._load_shell_doc(template)
         block_layout = block_layout_override or (template.block_layout or {})
         data_ctx = dict(data_context or {})
+        sub_sections_map = self._extract_sub_sections(syllabus)
 
-        if not data_ctx and syllabus:
+        if not syllabus and not data_ctx:
+            from handlers.sample_data import build_sample_context
+            blocks = list(TemplateBlock.objects.filter(template=template, is_active=True))
+            data_ctx, sub_sections_map = build_sample_context(blocks=blocks)
+        elif not data_ctx and syllabus:
             try:
                 from handlers.data_mapper import SyllabusDataMapper
                 data_ctx = SyllabusDataMapper(syllabus).build()
             except Exception:
                 data_ctx = {}
 
-        demo_defaults = {
-            "english_title": "Object-Oriented Design & Programming",
-            "subject_name_vi": "Thiết kế và Lập trình Hướng đối tượng",
-            "subject_code": "ITEC1311",
-            "teaching_methods": "Trực tiếp kết hợp Trực tuyến",
-            "language": "Tiếng Việt / English",
-            "knowledge_components": "Cơ sở ngành",
-            "course_detail": "Học phần cung cấp kiến thức nền tảng về thiết kế và lập trình hướng đối tượng.",
-        }
-        for k, v in demo_defaults.items():
-            if k not in data_ctx and k.upper() not in data_ctx:
-                data_ctx[k] = v
+        if not sub_sections_map and isinstance(data_ctx.get("sub_sections_map"), dict):
+            sub_sections_map = data_ctx.get("sub_sections_map")
 
         self._clean_body_preserve_sect_pr(doc)
 
@@ -93,10 +88,6 @@ class ShellDocxRenderer:
         footer_cfg = hf_config.get("footer") if hf_config else None
 
         self.header_footer_renderer.render_header(doc, header_cfg)
-
-        sub_sections_map = self._extract_sub_sections(syllabus)
-        if not sub_sections_map and isinstance(data_ctx.get("sub_sections_map"), dict):
-            sub_sections_map = data_ctx.get("sub_sections_map")
 
         self._render_all_blocks(
             doc, template, data_ctx, block_layout, sub_sections_map, syllabus

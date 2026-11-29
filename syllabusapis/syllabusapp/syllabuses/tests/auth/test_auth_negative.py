@@ -186,4 +186,65 @@ class AdminUserManagementTestCase(TestCase):
         self.regular_user.refresh_from_db()
         self.assertIsNone(self.regular_user.lecturer_profile.faculty)
 
+    def test_unauthenticated_cannot_access_catalog_or_sse(self):
+        for url in [
+            "/type-requirements/",
+            "/learning-materials/",
+            "/type-learning-materials/",
+            "/schedule-groups/",
+            "/training-programs/",
+        ]:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED, msg=url)
+
+        sse_res = self.client.get("/sse/sync-stream/")
+        self.assertEqual(sse_res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_sse_rejects_invalid_or_expired_token(self):
+        from oauth2_provider.models import AccessToken, get_application_model
+
+        bad_res = self.client.get("/sse/sync-stream/?token=invalid_token_xyz")
+        self.assertEqual(bad_res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        Application = get_application_model()
+        app = Application.objects.create(
+            name="TestApp",
+            client_type=Application.CLIENT_CONFIDENTIAL,
+            authorization_grant_type=Application.GRANT_PASSWORD,
+        )
+        AccessToken.objects.create(
+            user=self.regular_user,
+            application=app,
+            token="expired_tok_123",
+            expires=timezone.now() - timedelta(minutes=5),
+            scope="read write",
+        )
+        exp_res = self.client.get("/sse/sync-stream/?token=expired_tok_123")
+        self.assertEqual(exp_res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_non_admin_cannot_modify_training_programs(self):
+        from syllabuses.models import Major, TrainingProgram
+
+        major = Major.objects.create(name="Cong nghe phan mem", code="SE01", faculty=self.faculty)
+        program = TrainingProgram.objects.create(name="CTDT 2026", academic_year=2026, major=major)
+
+        for actor in [self.regular_user, self.specialist_user]:
+            self.client.force_authenticate(user=actor)
+            res_post = self.client.post(
+                "/training-programs/",
+                {"name": "CTDT 2027", "academic_year": 2027, "major": {"id": major.id}},
+                format="json",
+            )
+            self.assertEqual(res_post.status_code, status.HTTP_403_FORBIDDEN)
+
+            res_patch = self.client.patch(
+                f"/training-programs/{program.id}/",
+                {"name": "Updated"},
+                format="json",
+            )
+            self.assertEqual(res_patch.status_code, status.HTTP_403_FORBIDDEN)
+
+            res_del = self.client.delete(f"/training-programs/{program.id}/")
+            self.assertEqual(res_del.status_code, status.HTTP_403_FORBIDDEN)
+
 

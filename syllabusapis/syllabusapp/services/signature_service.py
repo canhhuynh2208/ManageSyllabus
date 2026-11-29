@@ -224,7 +224,6 @@ class SignatureService:
                 "signer_title": signer_title,
                 "signature_image": image_file,
                 "status": SyllabusSignature.SignatureStatus.SIGNED,
-                "is_active": True,
             },
         )
         cls._cleanup_replaced_signature_file(

@@ -508,7 +508,7 @@ class DigitalSignatureTestCase(TestCase):
             signer=self.user_gv,
             signer_name=self.user_gv.get_full_name(),
             role=SyllabusSignature.SignatureRole.LECTURER,
-            is_active=True
+            status=SyllabusSignature.SignatureStatus.SIGNED,
         )
 
         # Now approve succeeds -> 200
@@ -824,6 +824,33 @@ class HeaderFooterSignatureIntegrationTestCase(TestCase):
             self.assertEqual(err2, "")
             self.assertTrue(os.path.exists(sig2.signature_image.path))
             self.assertFalse(os.path.exists(first_path))
+
+    def test_template_status_property_and_serializers(self):
+        from django.utils import timezone
+        from syllabuses.serializer import TemplateSyllabusBasicSerializer, TemplateSyllabusSerializer
+
+        draft_tpl = TemplateSyllabus.objects.create(name="Draft Status Tpl", version="v1")
+        self.assertFalse(draft_tpl.is_published)
+        self.assertEqual(draft_tpl.status, "Draft")
+        self.assertEqual(TemplateSyllabusBasicSerializer(draft_tpl).data["status"], "Draft")
+        self.assertEqual(TemplateSyllabusSerializer(draft_tpl).data["status"], "Draft")
+
+        draft_tpl.layout_published_at = timezone.now()
+        self.assertTrue(draft_tpl.is_published)
+        self.assertEqual(draft_tpl.status, "Published")
+
+        active_tpl = TemplateSyllabus.objects.create(name="Active Status Tpl", version="v1", is_active=True)
+        self.assertTrue(active_tpl.is_published)
+        self.assertEqual(active_tpl.status, "Published")
+        self.assertEqual(TemplateSyllabusBasicSerializer(active_tpl).data["status"], "Published")
+
+    def test_syllabus_signature_uses_status_without_is_active(self):
+        from syllabuses.models import SyllabusSignature
+        from syllabuses.serializer import SyllabusSignatureSerializer
+
+        field_names = [f.name for f in SyllabusSignature._meta.get_fields()]
+        self.assertNotIn("is_active", field_names)
+        self.assertNotIn("is_active", SyllabusSignatureSerializer.Meta.fields)
 
 
 

@@ -62,8 +62,14 @@ const TemplateBuilder = () => {
   const [actionLoading, setActionLoading] = useState(false);
   const [syncStatus, setSyncStatus] = useState("synced");
   const [savedSnapshot, setSavedSnapshot] = useState("");
+  const [hasPendingTemplateNotify, setHasPendingTemplateNotify] = useState(false);
 
-  const [templateMeta, setTemplateMeta] = useState({ name: "", version: "", is_active: false });
+  const [templateMeta, setTemplateMeta] = useState({
+    name: "",
+    version: "",
+    status: "Draft",
+    is_active: false,
+  });
   const [sections, setSections] = useState([]);
   const [blocks, setBlocks] = useState([]);
   const [customColumns, setCustomColumns] = useState([]);
@@ -102,7 +108,8 @@ const TemplateBuilder = () => {
       const loadedMeta = {
         name: tplRes.data?.name || "",
         version: tplRes.data?.version || "",
-        is_active: tplRes.data?.is_active || false,
+        status: tplRes.data?.status || "Draft",
+        is_active: Boolean(tplRes.data?.is_active),
       };
       setTemplateMeta(loadedMeta);
 
@@ -110,6 +117,7 @@ const TemplateBuilder = () => {
       const sortedSections = [...rawSections].sort((a, b) => (a.position || 0) - (b.position || 0));
       setSections(sortedSections);
       setSavedSnapshot(buildTemplateSnapshot(loadedMeta, sortedSections));
+      setHasPendingTemplateNotify(false);
       setSyncStatus("synced");
 
       if (styleData?.block_layout) {
@@ -118,7 +126,7 @@ const TemplateBuilder = () => {
 
       const layout = styleData?.block_layout || tplRes.data?.block_layout || {};
       setCanRollback(Boolean(layout.bulk_spacing_backup));
-      setPublishedAt(styleData?.layout_published_at || null);
+      setPublishedAt(styleData?.layout_published_at || tplRes.data?.layout_published_at || null);
       setBlocks(Array.isArray(blockList) ? blockList : []);
       setCustomColumns(Array.isArray(colList) ? colList : []);
       setAttributeGroups(attrRes.data?.results || attrRes.data || []);
@@ -149,9 +157,14 @@ const TemplateBuilder = () => {
     [templateMeta, sections],
   );
 
-  const hasUnsavedChanges = useMemo(
+  const hasStructureChanges = useMemo(
     () => Boolean(savedSnapshot) && currentSnapshot !== savedSnapshot,
     [currentSnapshot, savedSnapshot],
+  );
+
+  const hasUnsavedChanges = useMemo(
+    () => hasStructureChanges || hasPendingTemplateNotify,
+    [hasStructureChanges, hasPendingTemplateNotify],
   );
 
   const effectiveSyncStatus =
@@ -223,9 +236,19 @@ const TemplateBuilder = () => {
     handleDownloadDocx,
   } = useTemplateDocxPreview(id, blocks, blockLayout, setActionLoading);
 
+  const selectedBlockCustomColumns = useMemo(() => {
+    const tCode = selectedBlock?.config?.table_code || selectedBlock?.code?.toLowerCase();
+    if (!tCode) return [];
+    return (customColumns || []).filter((c) => c.table_code === tCode);
+  }, [customColumns, selectedBlock]);
+
   const handleOpenSubStyleDrawer = (block, sub) => {
-    const targetBlock = block?.id ? block : { ...sub, block_type: sub.type || "text" };
-    setSelectedBlock(targetBlock);
+    const isPersistedBlock = (blocks || []).some((b) => b.id === block?.id);
+    if (!isPersistedBlock) {
+      message.warning("Vui lòng bấm \"Lưu thay đổi\" để lưu tiểu mục mới trước khi định dạng.");
+      return;
+    }
+    setSelectedBlock(block);
     setBlockDrawerOpen(true);
   };
 
@@ -241,6 +264,7 @@ const TemplateBuilder = () => {
 
       const savedBlock = result?.block || updatedBlock;
       setBlocks((prev) => prev.map((b) => (b.id === updatedBlock.id ? savedBlock : b)));
+      setSelectedBlock(savedBlock);
 
       if (result?.block_layout) {
         setBlockLayout(result.block_layout);
@@ -258,6 +282,8 @@ const TemplateBuilder = () => {
         });
       }
 
+      setHasPendingTemplateNotify(true);
+      setSyncStatus("unsaved");
       message.success("Đã lưu định dạng block thành công!");
       setBlockDrawerOpen(false);
     } catch {
@@ -301,6 +327,8 @@ const TemplateBuilder = () => {
           main_sections_style: nextMainStyles,
         };
       });
+      setHasPendingTemplateNotify(true);
+      setSyncStatus("unsaved");
       message.success("Đã lưu định dạng Phần lớn.");
       setMainSectionDrawerOpen(false);
     } catch (err) {
@@ -311,21 +339,27 @@ const TemplateBuilder = () => {
 
   const handleHeaderFooterUpdated = (hfData) => {
     setBlockLayout((prev) => ({ ...prev, header_footer: hfData }));
+    setHasPendingTemplateNotify(true);
+    setSyncStatus("unsaved");
   };
 
   const handleBulkSpacingApplied = async (result) => {
     setCanRollback(Boolean(result?.can_rollback));
     await loadData();
+    setHasPendingTemplateNotify(true);
+    setSyncStatus("unsaved");
   };
 
   const handleRollbackBulkSpacing = async () => {
     try {
       const res = await BlockService.rollbackBulkSpacing(id);
-      message.success(`Đã hoàn tác spacing cho ${res?.restored_count ?? 0} mục.`);
+      message.success(`Đã hoàn tác định dạng cho ${res?.restored_count ?? 0} tiểu mục.`);
       setCanRollback(false);
       await loadData();
+      setHasPendingTemplateNotify(true);
+      setSyncStatus("unsaved");
     } catch {
-      message.error("Hoàn tác spacing thất bại.");
+      message.error("Hoàn tác định dạng thất bại.");
     }
   };
 
@@ -347,7 +381,7 @@ const TemplateBuilder = () => {
         message.warning(`Đã ban hành cấu hình mẫu, nhưng nhân bản đề cương thất bại: ${errorMsg}`);
       }
       setPublishedAt(res.layout_published_at || new Date().toISOString());
-      setTemplateMeta((prev) => ({ ...prev, is_active: true }));
+      setTemplateMeta((prev) => ({ ...prev, is_active: true, status: "Published" }));
       if (cloneSuccess) {
         message.success("Ban hành đề cương mẫu và nhân bản toàn bộ đề cương thành công!");
       }
@@ -365,13 +399,19 @@ const TemplateBuilder = () => {
     }
     try {
       setActionLoading(true);
-      const saved = await saveSectionsToServer(sections);
-      if (!saved) return;
-      if (id && blockLayout) {
-        await TemplateStyleService.saveDraftStyle(id, blockLayout);
+      if (hasStructureChanges) {
+        const saved = await saveSectionsToServer(sections);
+        if (!saved) return;
       }
+      if (id && blockLayout) {
+        await TemplateStyleService.saveDraftStyle(id, blockLayout, {
+          notify: true,
+          sync_syllabuses: !hasStructureChanges,
+        });
+      }
+      setHasPendingTemplateNotify(false);
       setSyncStatus("synced");
-      message.success("Đã lưu các thay đổi đề cương mẫu thành công!");
+      message.success("Đã lưu và gửi thông báo cập nhật đề cương thành công!");
     } catch {
       setSyncStatus("error");
       message.error("Lỗi khi lưu thay đổi đề cương mẫu.");
@@ -390,6 +430,10 @@ const TemplateBuilder = () => {
     );
   }, [blockLayout?.main_sections_style, selectedMainSection]);
 
+  const isPublished = Boolean(
+    templateMeta.status === "Published" || templateMeta.is_active || publishedAt,
+  );
+
   if (loading) {
     return (
       <div className="flex justify-center items-center min-h-screen">
@@ -404,12 +448,11 @@ const TemplateBuilder = () => {
         templateName={templateMeta.name}
         version={templateMeta.version}
         publishedAt={publishedAt}
-        isActive={templateMeta.is_active}
+        isPublished={isPublished}
         syncStatus={effectiveSyncStatus}
         hasUnsavedChanges={hasUnsavedChanges}
         actionLoading={actionLoading}
         canRollback={canRollback}
-        previewUrl={previewUrl}
         onBack={() => navigate("/specialist/templates")}
         onReload={loadData}
         onSaveManual={handleSaveManual}
@@ -419,7 +462,6 @@ const TemplateBuilder = () => {
         onOpenBulkSpacingModal={() => setBulkSpacingModalOpen(true)}
         onRollbackBulkSpacing={handleRollbackBulkSpacing}
         onOpenDocxPreview={handleOpenDocxPreviewModal}
-        onDownloadDocx={handleDownloadDocx}
         onPublish={handlePublish}
       />
 
@@ -463,11 +505,7 @@ const TemplateBuilder = () => {
         block={selectedBlock}
         templateId={id}
         blockLayout={blockLayout}
-        customColumns={customColumns.filter(
-          (c) =>
-            c.table_code ===
-            (selectedBlock?.config?.table_code || selectedBlock?.code?.toLowerCase()),
-        )}
+        customColumns={selectedBlockCustomColumns}
         onCreateCustomColumn={handleCreateCustomColumn}
         onDeleteCustomColumn={handleDeleteCustomColumn}
         onSave={handleSaveBlockDrawer}
@@ -506,6 +544,7 @@ const TemplateBuilder = () => {
         open={bulkSpacingModalOpen}
         templateId={id}
         mainSections={sections}
+        blocks={blocks}
         onApplied={handleBulkSpacingApplied}
         onClose={() => setBulkSpacingModalOpen(false)}
       />

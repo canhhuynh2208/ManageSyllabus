@@ -1,7 +1,7 @@
 import React, {useState, useRef, useEffect, memo} from "react";
 import {AutoComplete, Button, message} from "antd";
 import {PlusOutlined, BookOutlined, CloseOutlined} from "@ant-design/icons";
-import Apis, {authApis, endpoints} from "../../config/Apis";
+import {authApis, endpoints} from "../../config/Apis";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
 import MySpinner from "../../components/MySpinner";
 
@@ -167,7 +167,7 @@ const LearningMaterialEditor = ({item, basePath}) => {
   useEffect(() => {
     const loadTypeOptions = async () => {
       try {
-        const res = await Apis.get(endpoints["type-materials"]);
+        const res = await authApis().get(endpoints["type-materials"]);
         setMaterialTypeOptions(res.data || []);
       } catch (error) {
         console.error("Lỗi tải loại tài liệu:", error);
