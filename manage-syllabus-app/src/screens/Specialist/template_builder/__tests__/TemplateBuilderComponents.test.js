@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import TemplateStudioHeader from '../TemplateStudioHeader';
 import SortableSubSectionRow from '../SortableSubSectionRow';
 
@@ -44,6 +44,37 @@ describe('TemplateStudioHeader', () => {
     fireEvent.change(nameInput, { target: { value: 'Mẫu 2026' } });
     fireEvent.blur(nameInput);
     expect(onUpdateTemplateName).toHaveBeenCalledWith('Mẫu 2026');
+  });
+
+  test('shows draft-specific tooltip and hides publish notice when template is not published', () => {
+    render(
+      <TemplateStudioHeader
+        templateName="Mẫu Nháp"
+        version="1.0"
+        isPublished={false}
+        syncStatus="unsaved"
+        hasUnsavedChanges
+        onBack={jest.fn()}
+        onUpdateTemplateName={jest.fn()}
+        onReload={jest.fn()}
+        onSaveManual={jest.fn()}
+        onOpenAddMainModal={jest.fn()}
+        onOpenHeaderFooterModal={jest.fn()}
+        onOpenBulkSpacingModal={jest.fn()}
+        onRollbackBulkSpacing={jest.fn()}
+        onOpenDocxPreview={jest.fn()}
+        onPublish={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Bản nháp')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ban hành/i })).toBeInTheDocument();
+
+    const saveBtn = screen.getByRole('button', { name: /Lưu thay đổi/i });
+    fireEvent.mouseOver(saveBtn);
+    return waitFor(() => {
+      expect(screen.getByText(/Lưu bản nháp đề cương mẫu \(chưa ban hành\)/i)).toBeInTheDocument();
+    });
   });
 });
 

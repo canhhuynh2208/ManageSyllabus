@@ -82,6 +82,17 @@ const TemplateStudioHeader = ({
   );
   const isPublished = Boolean(isPublishedProp || publishedAt);
 
+  const getSaveTooltipTitle = () => {
+    if (!isPublished) {
+      return canSave
+        ? "Lưu bản nháp đề cương mẫu (chưa ban hành)"
+        : "Không có thay đổi cần lưu";
+    }
+    return canSave
+      ? "Lưu và gửi thông báo cập nhật đến các đề cương"
+      : "Không có thay đổi cấu trúc hoặc định dạng cần thông báo";
+  };
+
   const handleBlur = () => {
     if (localName.trim() === templateName) return;
     onUpdateTemplateName(localName.trim());
@@ -159,13 +170,7 @@ const TemplateStudioHeader = ({
             Xem trước DOCX
           </Button>
 
-          <Tooltip
-            title={
-              canSave
-                ? "Lưu và gửi thông báo cập nhật đến các đề cương"
-                : "Không có thay đổi cấu trúc hoặc định dạng cần thông báo"
-            }
-          >
+          <Tooltip title={getSaveTooltipTitle()}>
             <Button
               type={canSave ? "primary" : "default"}
               icon={<SaveOutlined />}

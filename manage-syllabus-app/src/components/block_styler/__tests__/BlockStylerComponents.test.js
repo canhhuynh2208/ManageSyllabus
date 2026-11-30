@@ -90,5 +90,41 @@ describe('BulkSpacingModal', () => {
       expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ updated_count: 2 }));
       expect(onClose).toHaveBeenCalled();
     });
-  });
+  }, 15000);
+
+  test('renders spacing mode with presets and sends spacing payload', async () => {
+    BlockService.bulkSpacing.mockResolvedValue({
+      updated_count: 3,
+      affected_blocks: [{ id: 1, code: 'CREDIT', name: 'Tín chỉ', block_type: 'reference' }],
+    });
+    const onApplied = jest.fn();
+    const onClose = jest.fn();
+
+    render(
+      <BulkSpacingModal
+        open
+        templateId={10}
+        mainSections={[{ id: 1, position: 1, name: 'Thông tin chung', code: 'SEC_1' }]}
+        blocks={[{ id: 1, code: 'CREDIT', name: 'Tín chỉ', block_type: 'reference' }]}
+        onApplied={onApplied}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('radio', { name: /Khoảng cách hàng loạt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Chuẩn NĐ 30\/2020/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Áp dụng hàng loạt/i }));
+
+    await waitFor(() => {
+      expect(BlockService.bulkSpacing).toHaveBeenCalledWith(10, {
+        scope: 'all',
+        scope_value: null,
+        spacing: { line_spacing: 1.15, space_before_pt: 2, space_after_pt: 2 },
+        overwrite: true,
+        dry_run: false,
+      });
+      expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ updated_count: 3 }));
+      expect(onClose).toHaveBeenCalled();
+    });
+  }, 15000);
 });

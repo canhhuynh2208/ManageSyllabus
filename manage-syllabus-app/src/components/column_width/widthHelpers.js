@@ -53,7 +53,7 @@ export const validateWeights = (weights, colCount) => {
   };
 };
 
-export const getCommonPresets = (count) => {
+const getCommonPresets = (count) => {
   if (count === 2) {
     return [
       { label: "35% / 65%", formula: "4 8" },

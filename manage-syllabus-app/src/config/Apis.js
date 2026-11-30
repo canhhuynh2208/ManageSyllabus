@@ -64,6 +64,9 @@ export const endpoints = {
   "syllabus-validation-status": (id) => `/syllabuses/${id}/validation-status/`,
   "syllabus-approve": (id) => `/syllabuses/${id}/approve/`,
   "syllabus-unapprove": (id) => `/syllabuses/${id}/unapprove/`,
+  notifications: "/notifications/",
+  "notification-read": (id) => `/notifications/${id}/read/`,
+  "notifications-read-all": "/notifications/read-all/",
 };
 const CLIENT_ID = process.env.REACT_APP_CLIENT_ID;
 const CLIENT_SECRET = process.env.REACT_APP_CLIENT_SECRET;

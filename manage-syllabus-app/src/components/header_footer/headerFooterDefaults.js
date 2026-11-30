@@ -1,4 +1,4 @@
-export const DEFAULT_HEADER_MAIN_LINES = [
+const DEFAULT_HEADER_MAIN_LINES = [
   {
     id: "main_0",
     text: "BỘ GIÁO DỤC VÀ ĐÀO TẠO",
@@ -21,7 +21,7 @@ export const DEFAULT_HEADER_MAIN_LINES = [
   },
 ];
 
-export const DEFAULT_TITLE_LINES = [
+const DEFAULT_TITLE_LINES = [
   {
     id: "title_0",
     text: "ĐỀ CƯƠNG MÔN HỌC",
@@ -34,7 +34,7 @@ export const DEFAULT_TITLE_LINES = [
   },
 ];
 
-export const DEFAULT_SIG_COLUMNS = [
+const DEFAULT_SIG_COLUMNS = [
   {
     role_key: "faculty_dean",
     title_lines: [

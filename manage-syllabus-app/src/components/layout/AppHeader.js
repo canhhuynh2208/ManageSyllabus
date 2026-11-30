@@ -18,6 +18,7 @@ import {
 } from "@ant-design/icons";
 import { Link, useNavigate } from "react-router-dom";
 import { MyUserContext } from "../../config/contexts/MyContext";
+import NotificationBell from "./NotificationBell";
 
 const { Header } = Layout;
 const { Text } = Typography;
@@ -191,34 +192,37 @@ export const AppHeader = () => {
             </Link>
           </Space>
         ) : (
-          <Dropdown
-            menu={{ items: userMenuItems }}
-            trigger={["click"]}
-            placement="bottomRight"
-          >
-            <div className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 px-3 py-2 rounded-lg transition-colors border border-transparent hover:border-gray-200">
-              <div className="hidden md:flex flex-col text-right">
-                <Text
-                  strong
-                  style={{ fontSize: 15, lineHeight: "1.2", color: "#262626" }}
-                >
-                  {user?.name || user?.username || "Giảng viên"}
-                </Text>
-                <Text style={{ fontSize: 13, color: "#8c8c8c" }}>
-                  {user?.email || "Manage Syllabus"}
-                </Text>
+          <div className="flex items-center gap-2">
+            <NotificationBell user={user} />
+            <Dropdown
+              menu={{ items: userMenuItems }}
+              trigger={["click"]}
+              placement="bottomRight"
+            >
+              <div className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 px-3 py-2 rounded-lg transition-colors border border-transparent hover:border-gray-200">
+                <div className="hidden md:flex flex-col text-right">
+                  <Text
+                    strong
+                    style={{ fontSize: 15, lineHeight: "1.2", color: "#262626" }}
+                  >
+                    {user?.name || user?.username || "Giảng viên"}
+                  </Text>
+                  <Text style={{ fontSize: 13, color: "#8c8c8c" }}>
+                    {user?.email || "Manage Syllabus"}
+                  </Text>
+                </div>
+                <Avatar
+                  src={user?.avatar}
+                  icon={<UserOutlined />}
+                  size={44}
+                  style={{
+                    backgroundColor: "#1890ff",
+                    border: "2px solid #e6f7ff",
+                  }}
+                />
               </div>
-              <Avatar
-                src={user?.avatar}
-                icon={<UserOutlined />}
-                size={44}
-                style={{
-                  backgroundColor: "#1890ff",
-                  border: "2px solid #e6f7ff",
-                }}
-              />
-            </div>
-          </Dropdown>
+            </Dropdown>
+          </div>
         )}
       </div>
     </Header>

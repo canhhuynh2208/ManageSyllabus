@@ -392,6 +392,10 @@ const TemplateBuilder = () => {
     }
   };
 
+  const isPublished = Boolean(
+    templateMeta.status === "Published" || templateMeta.is_active || publishedAt,
+  );
+
   const handleSaveManual = async () => {
     if (!hasUnsavedChanges && syncStatus !== "error") {
       message.info("Không có thay đổi nào cần lưu.");
@@ -405,13 +409,17 @@ const TemplateBuilder = () => {
       }
       if (id && blockLayout) {
         await TemplateStyleService.saveDraftStyle(id, blockLayout, {
-          notify: true,
-          sync_syllabuses: !hasStructureChanges,
+          notify: isPublished,
+          sync_syllabuses: isPublished && !hasStructureChanges,
         });
       }
       setHasPendingTemplateNotify(false);
       setSyncStatus("synced");
-      message.success("Đã lưu và gửi thông báo cập nhật đề cương thành công!");
+      message.success(
+        isPublished
+          ? "Đã lưu và gửi thông báo cập nhật đề cương thành công!"
+          : "Đã lưu bản nháp đề cương mẫu thành công!",
+      );
     } catch {
       setSyncStatus("error");
       message.error("Lỗi khi lưu thay đổi đề cương mẫu.");
@@ -429,10 +437,6 @@ const TemplateBuilder = () => {
       {}
     );
   }, [blockLayout?.main_sections_style, selectedMainSection]);
-
-  const isPublished = Boolean(
-    templateMeta.status === "Published" || templateMeta.is_active || publishedAt,
-  );
 
   if (loading) {
     return (

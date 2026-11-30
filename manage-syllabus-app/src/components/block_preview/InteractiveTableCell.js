@@ -57,7 +57,7 @@ export const TableCellContent = ({ cell, isMatrix, effectiveAlign, overrideText 
   );
 };
 
-export const getInteractiveCellStyle = (params) => {
+const getInteractiveCellStyle = (params) => {
   const {
     width,
     minWidth,
@@ -198,7 +198,7 @@ const StandardCellWrapper = ({
   );
 };
 
-export const CellInnerWrapper = ({
+const CellInnerWrapper = ({
   cell,
   isMatrix,
   effectiveAlign,
@@ -257,7 +257,7 @@ export const CellInnerWrapper = ({
   );
 };
 
-export const resolveHeaderColumnMeta = ({
+const resolveHeaderColumnMeta = ({
   isHeaderRow,
   isSpanningHeader,
   isBadgeCell,
@@ -299,7 +299,7 @@ export const resolveHeaderColumnMeta = ({
   };
 };
 
-export const resolveCellAlign = (
+const resolveCellAlign = (
   cellAlignments,
   ri,
   ci,

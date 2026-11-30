@@ -551,6 +551,29 @@ class User(AbstractUser):
     avatar = CloudinaryField('image', null=True)
     user_role = models.CharField(choices=UserRole.choices, max_length=20, default=UserRole.USER)
 
+
+class Notification(models.Model):
+    """Lưu trữ thông báo cho người dùng (chứa message và link điều hướng)."""
+
+    recipient = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='notifications',
+    )
+    message = models.CharField(max_length=500)
+    redirect_url = models.CharField(max_length=255, blank=True, default='')
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [
+            models.Index(fields=['recipient', 'is_read', '-created_at']),
+        ]
+
+    def __str__(self):
+        return f"Notify[{self.recipient_id}]: {self.message[:40]}"
+
 @receiver(post_delete, sender=CourseObjective)
 def reorder_objectives_on_delete(sender, instance, **kwargs):
     remaining_objectives = CourseObjective.objects.filter(syllabus=instance.syllabus).order_by('position')

@@ -701,11 +701,3 @@ class HeaderFooterRenderer:
             t2 = def2 if (override_text and def2) else cfg_text
             s2 = item.get("style", {}) if isinstance(item, dict) else {}
         return (t1, s1), (t2, s2)
-
-    def _extract_titles(
-        self, col_data: dict, def1: str, def2: str
-    ) -> tuple[str, str]:
-        (t1, _), (t2, _) = self._extract_titles_with_styles(
-            col_data, def1, def2
-        )
-        return t1, t2

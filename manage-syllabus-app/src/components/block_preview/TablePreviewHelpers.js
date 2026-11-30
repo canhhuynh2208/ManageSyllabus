@@ -1,4 +1,4 @@
-export const getMatrixCellWidth = (ci) => (ci === 0 ? "54px" : "56px");
+const getMatrixCellWidth = (ci) => (ci === 0 ? "54px" : "56px");
 
 export const getCellWidth = (customPercentages, isKeyValue, isMatrix, ci, colspan = 1) => {
   if (isMatrix) return getMatrixCellWidth(ci);

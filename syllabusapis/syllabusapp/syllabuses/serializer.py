@@ -10,7 +10,7 @@ from syllabuses.models import User, Lecturer, Faculty, Syllabus, Subject, SubSec
     TypeLearningMaterial, SyllabusLearningMaterial, CloPloAssociation, TypeAssessment, Assessment, Method, \
     ScheduleGroup, TeachingSession, TeachingSessionActivity, Major, TrainingProgram, TemplateSubSection, TemplateSyllabus, TemplateMainSection, \
     TableSubSection, TemplateTableSubSection, \
-    TrainingProgramSyllabus, TemplateBlock, CustomColumn, CustomColumnValue, SyllabusSignature
+    TrainingProgramSyllabus, TemplateBlock, CustomColumn, CustomColumnValue, SyllabusSignature, Notification
 from syllabuses.strategies import SUB_SECTION_STRATEGIES, DefaultStrategy
 
 class FacultySerializer(serializers.ModelSerializer):
@@ -327,6 +327,11 @@ class SyllabusSerializer(serializers.ModelSerializer):
                 strategy = SUB_SECTION_STRATEGIES.get(tpl_sub.type, DefaultStrategy())
                 strategy.init_syllabus_sub_section(tpl_sub, main_sec)
 
+        from services.notify_service import NotifyService
+        NotifyService.notify_lecturer_syllabus(
+            syllabus,
+            f'Bạn được phân công biên soạn đề cương "{syllabus.name}".',
+        )
         return syllabus
 
 class AttributeGroupSerializer(serializers.ModelSerializer):
@@ -1532,5 +1537,12 @@ class CustomColumnValueSerializer(serializers.ModelSerializer):
         model = CustomColumnValue
         fields = ['id', 'column', 'column_key', 'table_code', 'object_id', 'value']
         read_only_fields = ['id', 'column_key', 'table_code']
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = ['id', 'message', 'redirect_url', 'is_read', 'created_at']
+        read_only_fields = ['id', 'message', 'redirect_url', 'created_at']
 
 

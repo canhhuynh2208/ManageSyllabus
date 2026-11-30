@@ -18,7 +18,7 @@ export const DEFAULT_SCHEDULE_ACTIVITIES = [
   { id: 2, name: "Hoạt động trực tuyến (Online)" },
 ];
 
-export const NUMERIC_CUSTOM_COLUMN_TYPES = new Set(["int", "decimal", "float", "number"]);
+const NUMERIC_CUSTOM_COLUMN_TYPES = new Set(["int", "decimal", "float", "number"]);
 
 export const splitCreditCustomColumns = (customCols = []) => {
   if (!Array.isArray(customCols) || customCols.length < 2) {

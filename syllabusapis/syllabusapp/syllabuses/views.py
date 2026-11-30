@@ -1,5 +1,4 @@
 import copy
-import json
 import logging
 import os
 import time
@@ -13,7 +12,6 @@ from datetime import datetime
 import io
 
 import redis
-from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
@@ -52,16 +50,16 @@ from syllabuses.filters import (
 from syllabuses.models import User, Syllabus, Faculty, Subject, AttributeGroup, AttributeValue, TypeRequirement, \
     ProgrammeLearningOutcome, LearningMaterial, TypeLearningMaterial, CourseLearningOutcome, Assessment, \
     ScheduleGroup, Major, TrainingProgram, Lecturer, TemplateSyllabus, TemplateMainSection, \
-    TemplateBlock, CustomColumn, CustomColumnValue, generate_custom_column_key
+    TemplateBlock, CustomColumn, CustomColumnValue, Notification, generate_custom_column_key
 from syllabuses.paginators import UserPaginator, SyllabusPagination, FacultyPagination, SubjectsPagination, \
     LearningMaterialsPagination, MajorPagination, TrainingPagination, ProgrammeLearningOutcomePagination, \
-    LecturerPagination, TemplatePagination
+    LecturerPagination, TemplatePagination, NotificationPagination
 from syllabuses.serializer import UserSerializer, UserDetailSerializer, SyllabusSerializer, FacultySerializer, \
     SubjectSerializer, SyllabusDetailSerializer, AttributeGroupListSerializer, TypeRequirementSerializer, \
     ProgrammeLearningOutcomeSerializer, LearningMaterialSerializer, ScheduleGroupSerializer, \
     MajorSerializer, TrainingProgramSerializer, SyllabusBasicSerializer, LecturerBasicSerializer, \
     TemplateSyllabusSerializer, TemplateSyllabusBasicSerializer, \
-    TemplateBlockSerializer, CustomColumnSerializer, CustomColumnValueSerializer
+    TemplateBlockSerializer, CustomColumnSerializer, CustomColumnValueSerializer, NotificationSerializer
 from syllabuses.strategies import SUB_SECTION_STRATEGIES, DefaultStrategy
 
 logger = logging.getLogger(__name__)
@@ -505,6 +503,10 @@ class SyllabusView(viewsets.ModelViewSet):
         syllabus.approved_by = request.user
         syllabus.approved_date = timezone.now()
         syllabus.save(update_fields=['status', 'approved_by', 'approved_date'])
+        NotifyService.notify_lecturer_syllabus(
+            syllabus,
+            f'Đề cương "{syllabus.name}" đã được phê duyệt.',
+        )
         return Response({
             "message": "Phê duyệt đề cương thành công.",
             "status": syllabus.status,
@@ -534,6 +536,11 @@ class SyllabusView(viewsets.ModelViewSet):
         ).update(
             status=SyllabusSignature.SignatureStatus.REJECTED,
             comments=reason if reason else "Lãnh đạo Khoa yêu cầu chỉnh sửa lại nội dung."
+        )
+        reason_suffix = f": {reason}" if reason else ""
+        NotifyService.notify_lecturer_syllabus(
+            syllabus,
+            f'Đề cương "{syllabus.name}" bị hủy phê duyệt{reason_suffix}.',
         )
 
         return Response({
@@ -835,6 +842,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
                 template.name,
                 label_overrides=(template.block_layout or {}).get('label_overrides', {}),
             )
+            NotifyService.notify_template_lecturers(template, action_label='vừa được cập nhật')
         if should_sync and template.is_active:
             template.save()
 
@@ -863,6 +871,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
             template.id, template.name,
             label_overrides=(template.block_layout or {}).get('label_overrides', {})
         )
+        NotifyService.notify_template_lecturers(template, action_label='vừa được ban hành')
 
         return Response({
             'message': 'Publish thành công. Lecturer đã được thông báo.',
@@ -1245,10 +1254,6 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
                 updated += 1
 
         return updated
-
-    @classmethod
-    def _apply_bulk_spacing(cls, template, blocks, spacing, overwrite):
-        return cls._apply_bulk_style(template, blocks, spacing, spacing, overwrite)
 
     @staticmethod
     def _resolve_preview_syllabus(template, syllabus_id):
@@ -1921,14 +1926,58 @@ def _authenticate_sse_request(request):
     return access_token.user
 
 
+class NotificationView(viewsets.GenericViewSet):
+    """Quản lý thông báo của người dùng đăng nhập (sắp xếp mới nhất, có phân trang)."""
+
+    serializer_class = NotificationSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    pagination_class = NotificationPagination
+
+    def get_queryset(self):
+        return Notification.objects.filter(recipient=self.request.user).order_by('-created_at', '-id')
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.get_queryset()
+        unread_count = queryset.filter(is_read=False).count()
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            response = self.get_paginated_response(serializer.data)
+            response.data['unread_count'] = unread_count
+            return response
+        serializer = self.get_serializer(queryset, many=True)
+        return Response({'unread_count': unread_count, 'results': serializer.data})
+
+    @action(detail=True, methods=['patch'], url_path='read')
+    def mark_read(self, request, pk=None):
+        notif = self.get_queryset().filter(pk=pk).first()
+        if not notif:
+            return Response({'error': 'Không tìm thấy thông báo.'}, status=status.HTTP_404_NOT_FOUND)
+        if not notif.is_read:
+            notif.is_read = True
+            notif.save(update_fields=['is_read'])
+        unread_count = self.get_queryset().filter(is_read=False).count()
+        data = self.get_serializer(notif).data
+        data['unread_count'] = unread_count
+        return Response(data, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'], url_path='read-all')
+    def read_all(self, request):
+        updated = self.get_queryset().filter(is_read=False).update(is_read=True)
+        return Response({'updated_count': updated, 'unread_count': 0}, status=status.HTTP_200_OK)
+
+
 def sse_sync_stream(request):
-    if not _authenticate_sse_request(request):
+    user = _authenticate_sse_request(request)
+    if not user:
         return HttpResponse("Unauthorized", status=401)
+
+    user_channel = f"user_notify:{user.id}"
 
     def event_stream():
         r = redis.StrictRedis(host='localhost', port=6379, db=0)
         pubsub = r.pubsub()
-        pubsub.subscribe('syllabus_sync_channel', 'template_style_channel')
+        pubsub.subscribe('syllabus_sync_channel', 'template_style_channel', user_channel)
 
         for message in pubsub.listen():
             if message['type'] == 'message':
