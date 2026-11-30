@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SyllabusCloneContextTest {
 
     @Test
-    void initialMaps_areEmpty() {
+    void constructor_whenInitialized_shouldHaveEmptyMappingMaps() {
         SyllabusCloneContext context = new SyllabusCloneContext();
 
         assertTrue(context.getCloIdMap().isEmpty());
@@ -20,7 +20,7 @@ class SyllabusCloneContextTest {
     }
 
     @Test
-    void addCloMapping_storesAndRetrievesNewClo() {
+    void addCloMapping_whenMappingAdded_shouldReturnMappedClo() {
         SyllabusCloneContext context = new SyllabusCloneContext();
         SyllabusesCourselearningoutcome oldClo = new SyllabusesCourselearningoutcome(1L);
         SyllabusesCourselearningoutcome newClo = new SyllabusesCourselearningoutcome(101L);
@@ -32,7 +32,7 @@ class SyllabusCloneContextTest {
     }
 
     @Test
-    void addAssessmentMapping_storesAndRetrievesNewAssessment() {
+    void addAssessmentMapping_whenMappingAdded_shouldReturnMappedAssessment() {
         SyllabusCloneContext context = new SyllabusCloneContext();
         SyllabusesAssessment oldAss = new SyllabusesAssessment(2L);
         SyllabusesAssessment newAss = new SyllabusesAssessment(202L);
@@ -44,7 +44,7 @@ class SyllabusCloneContextTest {
     }
 
     @Test
-    void getMapping_unmappedKey_returnsNull() {
+    void getMapping_whenKeyIsNotMapped_shouldReturnNull() {
         SyllabusCloneContext context = new SyllabusCloneContext();
         SyllabusesCourselearningoutcome unknownClo = new SyllabusesCourselearningoutcome(999L);
         SyllabusesAssessment unknownAss = new SyllabusesAssessment(999L);
@@ -54,7 +54,7 @@ class SyllabusCloneContextTest {
     }
 
     @Test
-    void addCloMapping_sameOldKey_overwritesLatestMapping() {
+    void addCloMapping_whenKeyAlreadyExists_shouldOverwriteWithLatestClo() {
         SyllabusCloneContext context = new SyllabusCloneContext();
         SyllabusesCourselearningoutcome oldClo = new SyllabusesCourselearningoutcome(1L);
         SyllabusesCourselearningoutcome firstNew = new SyllabusesCourselearningoutcome(10L);

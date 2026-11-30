@@ -1,5 +1,10 @@
 import '@testing-library/jest-dom';
 
+if (typeof global.MessageChannel === 'undefined') {
+  const { MessageChannel } = require('worker_threads');
+  global.MessageChannel = MessageChannel;
+}
+
 jest.mock(
   '@rc-component/picker/locale/en_US',
   () => ({ __esModule: true, default: {} }),

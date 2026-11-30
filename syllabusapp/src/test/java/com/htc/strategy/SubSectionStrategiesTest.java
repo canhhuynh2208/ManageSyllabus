@@ -20,6 +20,7 @@ import com.htc.repository.TemplateSelectionRepository;
 import com.htc.repository.TemplateTableRepository;
 import com.htc.repository.TemplateTextRepository;
 import com.htc.repository.TextSubSectionRepository;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -60,41 +61,93 @@ class SubSectionStrategiesTest {
     @InjectMocks private ReferenceSubSectionStrategy referenceStrategy;
 
     @Test
-    void customSubRegistry_registersAndResolvesStrategies() {
-        CustomSubSectionStrategy s1 = mock(CustomSubSectionStrategy.class);
-        when(s1.getType()).thenReturn("text");
-        CustomSubRegistry registry = new CustomSubRegistry(List.of(s1));
+    void get_whenTypeIsRegistered_shouldReturnMatchingStrategy() {
+        CustomSubRegistry registry = new CustomSubRegistry(
+                List.of(textStrategy, tableStrategy, selectionStrategy, referenceStrategy));
 
-        assertSame(s1, registry.get("text"));
+        assertSame(textStrategy, registry.get("text"));
+        assertSame(tableStrategy, registry.get("table"));
+        assertSame(selectionStrategy, registry.get("selection"));
+        assertSame(referenceStrategy, registry.get("reference"));
+    }
+
+    @Test
+    void get_whenTypeIsUnknown_shouldReturnNull() {
+        CustomSubRegistry registry = new CustomSubRegistry(List.of(textStrategy));
         assertNull(registry.get("unknown"));
     }
 
     @Test
-    void textStrategy_cloneData_prefersNewTemplateDisplayModeAndPlaceholder() {
+    void get_whenTypeIsNullOrEmpty_shouldReturnNullSafely() {
+        CustomSubRegistry registry = new CustomSubRegistry(List.of(textStrategy));
+        assertNull(registry.get(null));
+        assertNull(registry.get(""));
+    }
+
+    @Test
+    void getType_whenTextStrategy_shouldReturnText() {
+        assertEquals("text", textStrategy.getType());
+    }
+
+    @Test
+    void cloneData_whenNewTemplateTextExists_shouldPreferNewDisplayModeAndPlaceholder() {
         SyllabusesTextsubsection oldText = new SyllabusesTextsubsection(1L);
         oldText.setContent("Old content");
-        oldText.setDisplayMode("textarea");
+        oldText.setDisplayMode("input");
         oldText.setPlaceHolder("Old placeholder");
         when(textSubSectionRepo.findById(1L)).thenReturn(Optional.of(oldText));
 
         SyllabusesTemplatetextsubsection newTplText = new SyllabusesTemplatetextsubsection(2L);
-        newTplText.setDisplayMode("richtext");
+        newTplText.setDisplayMode("readonly");
         newTplText.setPlaceHolder("New placeholder");
         when(templateTextRepo.findById(2L)).thenReturn(Optional.of(newTplText));
 
-        SyllabusesSubsection newSub = new SyllabusesSubsection(99L);
-        textStrategy.cloneData(1L, 2L, newSub);
+        textStrategy.cloneData(1L, 2L, new SyllabusesSubsection(99L));
 
         ArgumentCaptor<SyllabusesTextsubsection> captor = ArgumentCaptor.forClass(SyllabusesTextsubsection.class);
         verify(textSubSectionRepo).save(captor.capture());
         assertEquals(99L, captor.getValue().getSubsectionPtrId());
         assertEquals("Old content", captor.getValue().getContent());
-        assertEquals("richtext", captor.getValue().getDisplayMode());
+        assertEquals("readonly", captor.getValue().getDisplayMode());
         assertEquals("New placeholder", captor.getValue().getPlaceHolder());
     }
 
     @Test
-    void textStrategy_cloneData_missingOldText_throwsRuntimeException() {
+    void cloneData_whenTwoArgsCalled_shouldFallbackToOldDisplayModeAndPlaceholder() {
+        SyllabusesTextsubsection oldText = new SyllabusesTextsubsection(1L);
+        oldText.setContent("ABC");
+        oldText.setDisplayMode("textarea");
+        oldText.setPlaceHolder("Nhập");
+        when(textSubSectionRepo.findById(1L)).thenReturn(Optional.of(oldText));
+
+        textStrategy.cloneData(1L, new SyllabusesSubsection(98L));
+
+        ArgumentCaptor<SyllabusesTextsubsection> captor = ArgumentCaptor.forClass(SyllabusesTextsubsection.class);
+        verify(textSubSectionRepo).save(captor.capture());
+        assertEquals("ABC", captor.getValue().getContent());
+        assertEquals("textarea", captor.getValue().getDisplayMode());
+        assertEquals("Nhập", captor.getValue().getPlaceHolder());
+    }
+
+    @Test
+    void cloneData_whenDisplayModeIsNull_shouldDefaultToTextarea() {
+        SyllabusesTextsubsection oldText = new SyllabusesTextsubsection(1L);
+        oldText.setContent("Text");
+        oldText.setDisplayMode(null);
+        oldText.setPlaceHolder(null);
+        when(textSubSectionRepo.findById(1L)).thenReturn(Optional.of(oldText));
+        when(templateTextRepo.findById(2L)).thenReturn(Optional.empty());
+
+        textStrategy.cloneData(1L, 2L, new SyllabusesSubsection(97L));
+
+        ArgumentCaptor<SyllabusesTextsubsection> captor = ArgumentCaptor.forClass(SyllabusesTextsubsection.class);
+        verify(textSubSectionRepo).save(captor.capture());
+        assertEquals("textarea", captor.getValue().getDisplayMode());
+        assertEquals("", captor.getValue().getPlaceHolder());
+    }
+
+    @Test
+    void cloneData_whenOldTextIsMissing_shouldThrowRuntimeException() {
         when(textSubSectionRepo.findById(1L)).thenReturn(Optional.empty());
         SyllabusesSubsection newSub = new SyllabusesSubsection(99L);
 
@@ -102,7 +155,23 @@ class SubSectionStrategiesTest {
     }
 
     @Test
-    void textStrategy_initNewData_missingTemplate_returnsWithoutSaving() {
+    void initNewData_whenTemplateTextExists_shouldSaveDefaultContent() {
+        SyllabusesTemplatetextsubsection tplText = new SyllabusesTemplatetextsubsection(5L);
+        tplText.setDisplayMode(null);
+        tplText.setPlaceHolder("Nhập mô tả");
+        when(templateTextRepo.findById(5L)).thenReturn(Optional.of(tplText));
+
+        textStrategy.initNewData(5L, new SyllabusesSubsection(95L));
+
+        ArgumentCaptor<SyllabusesTextsubsection> captor = ArgumentCaptor.forClass(SyllabusesTextsubsection.class);
+        verify(textSubSectionRepo).save(captor.capture());
+        assertEquals(95L, captor.getValue().getSubsectionPtrId());
+        assertEquals("Nhập mô tả", captor.getValue().getPlaceHolder());
+        assertEquals("textarea", captor.getValue().getDisplayMode());
+    }
+
+    @Test
+    void initNewData_whenTemplateTextMissing_shouldReturnWithoutSaving() {
         when(templateTextRepo.findById(5L)).thenReturn(Optional.empty());
         textStrategy.initNewData(5L, new SyllabusesSubsection(99L));
 
@@ -110,7 +179,25 @@ class SubSectionStrategiesTest {
     }
 
     @Test
-    void tableStrategy_cloneData_nullTableJson_usesDefaultEmptyJson() {
+    void getType_whenTableStrategy_shouldReturnTable() {
+        assertEquals("table", tableStrategy.getType());
+    }
+
+    @Test
+    void cloneData_whenOldTableHasJson_shouldPreserveData() {
+        SyllabusesTablesubsection oldTable = new SyllabusesTablesubsection(1L);
+        oldTable.setData("{\"columns\":[\"C1\"],\"rows\":[[\"V1\"]]}");
+        when(tableSubSectionRepo.findById(1L)).thenReturn(Optional.of(oldTable));
+
+        tableStrategy.cloneData(1L, new SyllabusesSubsection(51L));
+
+        ArgumentCaptor<SyllabusesTablesubsection> captor = ArgumentCaptor.forClass(SyllabusesTablesubsection.class);
+        verify(tableSubSectionRepo).save(captor.capture());
+        assertEquals("{\"columns\":[\"C1\"],\"rows\":[[\"V1\"]]}", captor.getValue().getData());
+    }
+
+    @Test
+    void cloneData_whenOldTableJsonIsNull_shouldUseDefaultEmptyJson() {
         SyllabusesTablesubsection oldTable = new SyllabusesTablesubsection(1L);
         oldTable.setData(null);
         when(tableSubSectionRepo.findById(1L)).thenReturn(Optional.of(oldTable));
@@ -123,7 +210,7 @@ class SubSectionStrategiesTest {
     }
 
     @Test
-    void tableStrategy_initNewData_copiesTemplateJson() {
+    void initNewData_whenTemplateTableHasSchema_shouldCopySchemaToData() {
         SyllabusesTemplatetablesubsection tplTable = new SyllabusesTemplatetablesubsection(3L);
         tplTable.setTableSchema("{\"columns\":[\"A\"],\"rows\":[]}");
         when(templateTableRepo.findById(3L)).thenReturn(Optional.of(tplTable));
@@ -137,16 +224,34 @@ class SubSectionStrategiesTest {
     }
 
     @Test
-    void selectionStrategy_cloneData_clonesSelectionAndAttributeRelations() {
+    void initNewData_whenTemplateTableMissing_shouldUseDefaultEmptyJson() {
+        when(templateTableRepo.findById(3L)).thenReturn(Optional.empty());
+
+        tableStrategy.initNewData(3L, new SyllabusesSubsection(61L));
+
+        ArgumentCaptor<SyllabusesTablesubsection> captor = ArgumentCaptor.forClass(SyllabusesTablesubsection.class);
+        verify(tableSubSectionRepo).save(captor.capture());
+        assertEquals("{\"columns\":[],\"rows\":[]}", captor.getValue().getData());
+    }
+
+    @Test
+    void getType_whenSelectionStrategy_shouldReturnSelection() {
+        assertEquals("selection", selectionStrategy.getType());
+    }
+
+    @Test
+    void cloneData_whenOldSelectionHasRelations_shouldCloneSelectionAndRelations() {
         SyllabusesAttributegroup group = new SyllabusesAttributegroup(7L);
         SyllabusesSelectionsubsection oldSel = new SyllabusesSelectionsubsection(10L);
         oldSel.setAttributeGroupId(group);
         when(selectionSubSectionRepo.findById(10L)).thenReturn(Optional.of(oldSel));
         when(selectionSubSectionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        SyllabusesSubsectionattributevalue oldRel = new SyllabusesSubsectionattributevalue();
-        oldRel.setAttributeValueId(new SyllabusesAttributevalue(88L));
-        when(subSectionAttributeValueRepo.findBySubsectionId(oldSel)).thenReturn(List.of(oldRel));
+        SyllabusesSubsectionattributevalue firstRelation = new SyllabusesSubsectionattributevalue();
+        firstRelation.setAttributeValueId(new SyllabusesAttributevalue(88L));
+        SyllabusesSubsectionattributevalue secondRelation = new SyllabusesSubsectionattributevalue();
+        secondRelation.setAttributeValueId(new SyllabusesAttributevalue(89L));
+        when(subSectionAttributeValueRepo.findBySubsectionId(oldSel)).thenReturn(List.of(firstRelation, secondRelation));
 
         selectionStrategy.cloneData(10L, new SyllabusesSubsection(70L));
 
@@ -155,7 +260,29 @@ class SubSectionStrategiesTest {
     }
 
     @Test
-    void selectionStrategy_initNewData_resolvesAttributeGroup() {
+    void cloneData_whenOldSelectionHasNoRelations_shouldSkipSaveAll() {
+        SyllabusesSelectionsubsection oldSel = new SyllabusesSelectionsubsection(10L);
+        when(selectionSubSectionRepo.findById(10L)).thenReturn(Optional.of(oldSel));
+        when(selectionSubSectionRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(subSectionAttributeValueRepo.findBySubsectionId(oldSel)).thenReturn(Collections.emptyList());
+
+        selectionStrategy.cloneData(10L, new SyllabusesSubsection(72L));
+
+        verify(selectionSubSectionRepo).save(any(SyllabusesSelectionsubsection.class));
+        verify(subSectionAttributeValueRepo, never()).saveAll(any());
+    }
+
+    @Test
+    void cloneData_whenOldSelectionMissing_shouldReturnEarly() {
+        when(selectionSubSectionRepo.findById(10L)).thenReturn(Optional.empty());
+
+        selectionStrategy.cloneData(10L, new SyllabusesSubsection(73L));
+
+        verify(selectionSubSectionRepo, never()).save(any());
+    }
+
+    @Test
+    void initNewData_whenTemplateSelectionHasGroup_shouldAssignAttributeGroup() {
         SyllabusesTemplateselectionsubsection tplSel = new SyllabusesTemplateselectionsubsection(4L);
         tplSel.setAttributeGroupId(7);
         SyllabusesAttributegroup group = new SyllabusesAttributegroup(7L);
@@ -170,15 +297,25 @@ class SubSectionStrategiesTest {
     }
 
     @Test
-    void referenceStrategy_cloneAndInit_savesReferencePointer() {
+    void getType_whenReferenceStrategy_shouldReturnReference() {
         assertEquals("reference", referenceStrategy.getType());
+    }
 
+    @Test
+    void cloneData_whenReferenceSubSectionCloned_shouldSavePointer() {
         referenceStrategy.cloneData(1L, new SyllabusesSubsection(80L));
+
+        ArgumentCaptor<SyllabusesReferencesubsection> captor = ArgumentCaptor.forClass(SyllabusesReferencesubsection.class);
+        verify(refRepo).save(captor.capture());
+        assertEquals(80L, captor.getValue().getSubsectionPtrId());
+    }
+
+    @Test
+    void initNewData_whenReferenceSubSectionInitialized_shouldSavePointer() {
         referenceStrategy.initNewData(2L, new SyllabusesSubsection(81L));
 
         ArgumentCaptor<SyllabusesReferencesubsection> captor = ArgumentCaptor.forClass(SyllabusesReferencesubsection.class);
-        verify(refRepo, org.mockito.Mockito.times(2)).save(captor.capture());
-        assertEquals(80L, captor.getAllValues().get(0).getSubsectionPtrId());
-        assertEquals(81L, captor.getAllValues().get(1).getSubsectionPtrId());
+        verify(refRepo).save(captor.capture());
+        assertEquals(81L, captor.getValue().getSubsectionPtrId());
     }
 }

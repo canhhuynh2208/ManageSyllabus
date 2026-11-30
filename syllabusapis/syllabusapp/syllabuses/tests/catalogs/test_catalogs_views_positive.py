@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import io
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
@@ -398,3 +399,86 @@ class SyllabusDetailActionsAndExportPositiveTestCase(TestCase):
 
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         mock_instance.render.assert_called_once()
+
+
+class CatalogsViewsExtendedPositiveTestCase(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.factory = RequestFactory()
+        self.admin = User.objects.create_user(
+            username="adm_cmp", password="StrongPassword123!", user_role="admin", is_staff=True
+        )
+        self.specialist = User.objects.create_user(
+            username="spec_cmp", password="StrongPassword123!", user_role="specialist"
+        )
+        self.lecturer_user = User.objects.create_user(
+            username="lec_cmp", password="StrongPassword123!", user_role="user"
+        )
+        self.other_user = User.objects.create_user(
+            username="lec_other_cmp", password="StrongPassword123!", user_role="user"
+        )
+        self.faculty = Faculty.objects.create(name="Khoa CNTT Complete")
+        self.faculty_b = Faculty.objects.create(name="Khoa KT Complete")
+        self.lecturer = Lecturer.objects.create(user=self.lecturer_user, faculty=self.faculty)
+        self.other_lecturer = Lecturer.objects.create(user=self.other_user, faculty=self.faculty_b)
+        self.credit = Credit.objects.create(number_theory=3, number_practice=1, hour_self_study=60)
+        self.subject = Subject.objects.create(name="Kỹ thuật phần mềm", code="SE201", credit=self.credit)
+        self.major = Major.objects.create(name="CNTT Complete", faculty=self.faculty)
+        self.tp = TrainingProgram.objects.create(name="K2025 Complete", major=self.major, academic_year=2025)
+        self.tpl = TemplateSyllabus.objects.create(name="Tpl Complete", version="1.0", is_active=True)
+        self.syllabus = Syllabus.objects.create(
+            name="SE201 Syllabus",
+            subject=self.subject,
+            lecturer=self.lecturer,
+            faculty=self.faculty,
+            template=self.tpl,
+            status="Draft",
+        )
+
+    @patch("syllabuses.views.TokenView.post")
+    def test_oauth_refresh_token_bypasses_password_check(self, mock_super):
+        mock_super.return_value = JsonResponse({"access_token": "refreshed"}, status=200)
+        req = self.factory.post("/o/token/", {"grand_type": "refresh_token", "refresh_token": "abc"})
+        res = CustomOauth2TokenView.as_view()(req)
+        self.assertEqual(res.status_code, 200)
+        mock_super.assert_called_once()
+
+    def test_current_user_get_returns_profile(self):
+        self.client.force_authenticate(user=self.lecturer_user)
+        res = self.client.get("/users/current-user/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["username"], "lec_cmp")
+
+    def test_current_user_patch_updates_name(self):
+        self.client.force_authenticate(user=self.lecturer_user)
+        res = self.client.patch("/users/current-user/", {"first_name": "An", "last_name": "Nguyễn"})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.lecturer_user.refresh_from_db()
+        self.assertEqual(self.lecturer_user.first_name, "An")
+
+    def test_faculty_list_authenticated(self):
+        self.client.force_authenticate(user=self.lecturer_user)
+        res = self.client.get("/faculties/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_subject_search_filter(self):
+        self.client.force_authenticate(user=self.lecturer_user)
+        res = self.client.get("/subjects/?search=SE201")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_major_patch_updates_name(self):
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.patch(f"/majors/{self.major.id}/", {"name": "CNTT Updated"})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_plo_filter_by_training_program_id(self):
+        ProgrammeLearningOutcome.objects.create(name="PLO1", description="Chuẩn đầu ra 1")
+        self.client.force_authenticate(user=self.lecturer_user)
+        res = self.client.get(f"/programme-learning-outcomes/?training_program_id={self.tp.id}")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+    def test_lecturer_post_method_not_allowed(self):
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.post("/lecturers/", {})
+        self.assertEqual(res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+

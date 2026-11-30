@@ -1,3 +1,5 @@
+from handlers.docx_renderer.credit_manager import CreditInlineTextStrategy, CreditManager
+from handlers.docx_renderer.lecturer_manager import LecturerManager, LecturerTextStrategy
 import io
 import zipfile
 from types import SimpleNamespace
@@ -210,3 +212,149 @@ class DynamicTableAndLegacyRenderersPositiveTestCase(TestCase):
             self.assertIn("Chi tiết", xml)
             self.assertIn("Tiếng Việt", xml)
             self.assertIn("Giá trị", xml)
+
+
+class SubRenderersAndLegacyExtendedPositiveTestCase(TestCase):
+    def setUp(self):
+        self.faculty = Faculty.objects.create(name="Khoa CNTT LegComplete")
+        self.user = User.objects.create_user(
+            username="lec_leg_cmp",
+            password="StrongPassword123!",
+            first_name="Bình",
+            last_name="Trần",
+            email="binh@ou.edu.vn",
+            user_role="user",
+        )
+        self.lecturer = Lecturer.objects.create(user=self.user, faculty=self.faculty)
+        self.credit = Credit.objects.create(number_theory=3, number_practice=1, hour_self_study=60)
+        self.subject = Subject.objects.create(name="AI", code="AI101", credit=self.credit)
+        self.tpl = TemplateSyllabus.objects.create(name="Tpl Leg", version="1.0")
+        self.syllabus = Syllabus.objects.create(
+            name="AI101 Syl",
+            subject=self.subject,
+            lecturer=self.lecturer,
+            faculty=self.faculty,
+            template=self.tpl,
+        )
+        self.main_sec = MainSection.objects.create(
+            syllabus=self.syllabus, name="Thông tin", code="sec_1", position=1
+        )
+
+    def test_lecturer_render_table_info(self):
+        doc = Document()
+        sub = {
+            "type": "reference",
+            "code": "lecturer_info",
+            "reference_data": {"faculty": "CNTT", "last_name": "Trần", "first_name": "Bình", "email": "b@ou.edu.vn", "room": "B202"},
+        }
+        LecturerSubRenderer().render(doc, sub, {})
+        all_text = "\n".join(p.text for p in doc.paragraphs) + "\n".join(
+            c.text for t in doc.tables for row in t.rows for c in row.cells
+        )
+        self.assertIn("Trần Bình", all_text)
+
+    def test_credit_render_new_table(self):
+        doc = Document()
+        sub = {
+            "type": "reference",
+            "code": "credit",
+            "reference_data": {"number_theory": 3, "number_practice": 1, "hour_self_study": 60},
+        }
+        CreditSubRenderer().render(doc, sub, {})
+        self.assertEqual(len(doc.tables), 1)
+        row_texts = [c.text for c in doc.tables[0].rows[1].cells]
+        self.assertEqual(row_texts, ["4", "3", "1", "60"])
+
+    def test_credit_manager_table_keeps_tables(self):
+        doc = Document()
+        tbl = doc.add_table(rows=2, cols=4)
+        block = SimpleNamespace(config={"display_type": "TABLE"})
+        _, out_tbls = CreditManager.render(doc, block, {"reference_data": {}}, [], [tbl])
+        self.assertEqual(len(out_tbls), 1)
+
+    def test_credit_manager_text_inline(self):
+        doc = Document()
+        tbl = doc.add_table(rows=2, cols=4)
+        block = SimpleNamespace(config={"display_type": "TEXT", "text_format": "INLINE"})
+        sub = {"reference_data": {"number_theory": 3, "number_practice": 1, "hour_self_study": 60}}
+        paras, out_tbls = CreditManager.render(doc, block, sub, [], [tbl])
+        self.assertEqual(len(out_tbls), 0)
+        self.assertTrue(any("4" in p.text for p in paras))
+
+    def test_credit_manager_text_bullet(self):
+        doc = Document()
+        tbl = doc.add_table(rows=2, cols=4)
+        block = SimpleNamespace(config={"display_type": "TEXT", "text_format": "BULLET"})
+        sub = {"reference_data": {"number_theory": 3, "number_practice": 1, "hour_self_study": 60}}
+        paras, out_tbls = CreditManager.render(doc, block, sub, [], [tbl])
+        self.assertEqual(len(out_tbls), 0)
+        self.assertGreaterEqual(len(paras), 3)
+
+    def test_lecturer_manager_table_existing(self):
+        doc = Document()
+        tbl = doc.add_table(rows=4, cols=2)
+        block = SimpleNamespace(config={"display_type": "TABLE"})
+        _, out_tbls = LecturerManager.render(doc, block, {"reference_data": {}}, [], [tbl])
+        self.assertEqual(len(out_tbls), 1)
+
+    def test_render_dynamic_tables_expands_rows(self):
+        doc = Document()
+        tbl = doc.add_table(rows=2, cols=2)
+        tbl.rows[0].cells[0].text = "Name"
+        tbl.rows[0].cells[1].text = "Code"
+        tbl.rows[1].cells[0].text = "[[ROW.name]]"
+        tbl.rows[1].cells[1].text = "[[ROW.code]]"
+        render_dynamic_tables(doc, {"items": [{"name": "A", "code": "1"}, {"name": "B", "code": "2"}]})
+        self.assertEqual(len(tbl.rows), 3)
+        self.assertEqual(tbl.rows[1].cells[0].text, "A")
+        self.assertEqual(tbl.rows[2].cells[1].text, "2")
+
+    def test_render_dynamic_tables_escapes_xml(self):
+        doc = Document()
+        tbl = doc.add_table(rows=2, cols=1)
+        tbl.rows[0].cells[0].text = "Name"
+        tbl.rows[1].cells[0].text = "[[ROW.name]]"
+        render_dynamic_tables(doc, {"items": [{"name": "R&D <100>"}]})
+        self.assertEqual(tbl.rows[1].cells[0].text, "R&D <100>")
+
+    def test_int_to_roman_standard_values(self):
+        self.assertEqual(int_to_roman(1), "I")
+        self.assertEqual(int_to_roman(4), "IV")
+        self.assertEqual(int_to_roman(9), "IX")
+        self.assertEqual(int_to_roman(14), "XIV")
+        self.assertEqual(int_to_roman(40), "XL")
+
+    def test_text_renderer_renders_content(self):
+        doc = Document()
+        sub = TextSubSection.objects.create(
+            main_section=self.main_sec, name="Mô tả", code="desc_l", type="text", position=1, content="Mô tả môn học"
+        )
+        TextRenderer(doc).render(sub, 1)
+        self.assertTrue(any("Mô tả môn học" in p.text for p in doc.paragraphs))
+
+    def test_selection_renderer_renders_selected_values(self):
+        doc = Document()
+        g = AttributeGroup.objects.create(name="Ngôn ngữ Leg")
+        v1 = AttributeValue.objects.create(attribute_group=g, name_value="Tiếng Việt")
+        v2 = AttributeValue.objects.create(attribute_group=g, name_value="Tiếng Anh")
+        sub = SelectionSubSection.objects.create(
+            main_section=self.main_sec, name="NN", code="lang_l", type="selection", position=2, attribute_group=g
+        )
+        sub.selected_values.set([v1, v2])
+        SelectionRenderer(doc).render(sub, 2)
+        joined = "\n".join(p.text for p in doc.paragraphs)
+        self.assertIn("Tiếng Việt", joined)
+
+    def test_table_renderer_creates_table(self):
+        doc = Document()
+        sub = TableSubSection.objects.create(
+            main_section=self.main_sec,
+            name="Bảng",
+            code="tbl_l",
+            type="table",
+            position=3,
+            data={"columns": [{"id": "c1", "name": "C1"}, {"id": "c2", "name": "C2"}], "rows": [{"c1": "V1", "c2": "V2"}]},
+        )
+        TableRenderer(doc).render(sub, 3)
+        self.assertEqual(len(doc.tables), 1)
+

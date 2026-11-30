@@ -13,7 +13,7 @@ class GlobalExceptionHandlerTest {
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
 
     @Test
-    void handleIllegalArgument_returns400WithExpectedPayload() {
+    void handleIllegalArgument_whenExceptionRaised_shouldReturnBadRequestPayload() {
         IllegalArgumentException ex = new IllegalArgumentException("Tham số không hợp lệ");
 
         ResponseEntity<Map<String, Object>> response = handler.handleIllegalArgument(ex);
@@ -28,7 +28,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleIllegalState_returns409WithExpectedPayload() {
+    void handleIllegalState_whenExceptionRaised_shouldReturnConflictPayload() {
         IllegalStateException ex = new IllegalStateException("Trạng thái xung đột");
 
         ResponseEntity<Map<String, Object>> response = handler.handleIllegalState(ex);
@@ -43,7 +43,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleGeneralException_returns500WithExpectedPayload() {
+    void handleGeneralException_whenExceptionRaised_shouldReturnInternalServerErrorPayload() {
         Exception ex = new Exception("DB connection lost");
 
         ResponseEntity<Map<String, Object>> response = handler.handleGeneralException(ex);

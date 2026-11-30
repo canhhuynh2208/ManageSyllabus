@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -92,8 +93,31 @@ class TemplateCloneServiceTest {
         });
     }
 
+    private SyllabusesTemplatesubsection buildSingleSubScenario(String subType) {
+        SyllabusesTemplatesyllabus oldTpl = buildTemplate(1L, "V1", null);
+        SyllabusesTemplatesyllabus newTpl = buildTemplate(2L, "V2", oldTpl);
+        when(templateRepo.findById(2L)).thenReturn(Optional.of(newTpl));
+        when(templateRepo.findById(1L)).thenReturn(Optional.of(oldTpl));
+
+        SyllabusesTemplatemainsection tplSec = new SyllabusesTemplatemainsection(10L);
+        tplSec.setCode("SEC_1");
+        when(templateMainRepo.findByTemplateIdOrderByPositionAsc(newTpl)).thenReturn(List.of(tplSec));
+
+        SyllabusesSyllabus oldSyl = new SyllabusesSyllabus(100L);
+        oldSyl.setName("CS101");
+        when(syllabusRepo.findByTemplateId(oldTpl)).thenReturn(List.of(oldSyl));
+        when(mainSectionRepo.findBySyllabusId(oldSyl)).thenReturn(Collections.emptyList());
+
+        SyllabusesTemplatesubsection tplSub = new SyllabusesTemplatesubsection(41L);
+        tplSub.setCode("SUB_1");
+        tplSub.setType(subType);
+        when(templateSubRepo.findByMainSectionId(tplSec)).thenReturn(List.of(tplSub));
+        stubSavePassThrough();
+        return tplSub;
+    }
+
     @Test
-    void cloneOutlinesToNewTemplate_templateNotFound_throwsRuntimeException() {
+    void cloneOutlinesToNewTemplate_whenTemplateNotFound_shouldThrowRuntimeException() {
         when(templateRepo.findById(99L)).thenReturn(Optional.empty());
 
         RuntimeException ex = assertThrows(RuntimeException.class,
@@ -103,7 +127,7 @@ class TemplateCloneServiceTest {
     }
 
     @Test
-    void cloneOutlinesToNewTemplate_noParentTemplate_activatesAndReturnsEarly() {
+    void cloneOutlinesToNewTemplate_whenTemplateHasNoParent_shouldActivateAndReturnEarly() {
         SyllabusesTemplatesyllabus current = buildTemplate(1L, "V1", null);
         when(templateRepo.findById(1L)).thenReturn(Optional.of(current));
 
@@ -115,7 +139,46 @@ class TemplateCloneServiceTest {
     }
 
     @Test
-    void cloneOutlinesToNewTemplate_parentTemplateMissing_throwsRuntimeException() {
+    void cloneOutlinesToNewTemplate_whenParentHasNoSyllabuses_shouldCompleteWithoutSaving() {
+        SyllabusesTemplatesyllabus oldTpl = buildTemplate(1L, "V1", null);
+        SyllabusesTemplatesyllabus newTpl = buildTemplate(2L, "V2", oldTpl);
+        when(templateRepo.findById(2L)).thenReturn(Optional.of(newTpl));
+        when(templateRepo.findById(1L)).thenReturn(Optional.of(oldTpl));
+        when(templateMainRepo.findByTemplateIdOrderByPositionAsc(newTpl)).thenReturn(Collections.emptyList());
+        when(syllabusRepo.findByTemplateId(oldTpl)).thenReturn(Collections.emptyList());
+
+        cloneService.cloneOutlinesToNewTemplate(2L);
+
+        verify(syllabusRepo, never()).save(any());
+    }
+
+    @Test
+    void cloneOutlinesToNewTemplate_whenTemplateHasZeroMainSections_shouldCloneSyllabusWithoutSections() {
+        SyllabusesTemplatesyllabus oldTpl = buildTemplate(1L, "V1", null);
+        SyllabusesTemplatesyllabus newTpl = buildTemplate(2L, "V2", oldTpl);
+        when(templateRepo.findById(2L)).thenReturn(Optional.of(newTpl));
+        when(templateRepo.findById(1L)).thenReturn(Optional.of(oldTpl));
+        when(templateMainRepo.findByTemplateIdOrderByPositionAsc(newTpl)).thenReturn(Collections.emptyList());
+
+        SyllabusesSyllabus oldSyl = new SyllabusesSyllabus(100L);
+        oldSyl.setName("CS101");
+        oldSyl.setRevision(3);
+        when(syllabusRepo.findByTemplateId(oldTpl)).thenReturn(List.of(oldSyl));
+        when(syllabusRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(mainSectionRepo.findBySyllabusId(oldSyl)).thenReturn(Collections.emptyList());
+        when(subSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(textSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(selectionSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(tableSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(referenceSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+
+        cloneService.cloneOutlinesToNewTemplate(2L);
+
+        verify(mainSectionRepo, never()).save(any());
+    }
+
+    @Test
+    void cloneOutlinesToNewTemplate_whenParentTemplateNotFound_shouldThrowRuntimeException() {
         SyllabusesTemplatesyllabus missingParent = buildTemplate(1L, "V1", null);
         SyllabusesTemplatesyllabus current = buildTemplate(2L, "V2", missingParent);
         when(templateRepo.findById(2L)).thenReturn(Optional.of(current));
@@ -128,7 +191,7 @@ class TemplateCloneServiceTest {
     }
 
     @Test
-    void cloneOutlinesToNewTemplate_clonesCustomReferenceAndInitNewData() {
+    void cloneOutlinesToNewTemplate_whenTemplateHasExistingAndNewSubSections_shouldCloneAndInitAll() {
         SyllabusesTemplatesyllabus oldTpl = buildTemplate(1L, "V1", null);
         SyllabusesTemplatesyllabus newTpl = buildTemplate(2L, "V2", oldTpl);
         when(templateRepo.findById(2L)).thenReturn(Optional.of(newTpl));
@@ -157,7 +220,9 @@ class TemplateCloneServiceTest {
         SyllabusesSubsection oldRefSub = new SyllabusesSubsection(32L);
         oldRefSub.setCode("objective_outcomes");
         oldRefSub.setType("reference");
-        when(subSectionRepo.findByMainSectionId(oldSec)).thenReturn(List.of(oldTextSub, oldRefSub));
+        SyllabusesSubsection nullCodeSub = new SyllabusesSubsection(33L);
+        nullCodeSub.setCode(null);
+        when(subSectionRepo.findByMainSectionId(oldSec)).thenReturn(List.of(oldTextSub, oldRefSub, nullCodeSub));
 
         SyllabusesTemplatesubsection tplText = new SyllabusesTemplatesubsection(41L);
         tplText.setName("Mô tả");
@@ -212,27 +277,21 @@ class TemplateCloneServiceTest {
     }
 
     @Test
-    void cloneOutlinesToNewTemplate_totalSubSectionCountMismatch_throwsRuntimeException() {
-        SyllabusesTemplatesyllabus oldTpl = buildTemplate(1L, "V1", null);
-        SyllabusesTemplatesyllabus newTpl = buildTemplate(2L, "V2", oldTpl);
-        when(templateRepo.findById(2L)).thenReturn(Optional.of(newTpl));
-        when(templateRepo.findById(1L)).thenReturn(Optional.of(oldTpl));
+    void cloneOutlinesToNewTemplate_whenStrategyThrowsException_shouldPropagateForRollback() {
+        buildSingleSubScenario("text");
+        CustomSubSectionStrategy failingStrategy = mock(CustomSubSectionStrategy.class);
+        when(customSubRegistry.get("text")).thenReturn(failingStrategy);
+        doThrow(new RuntimeException("DB write failure")).when(failingStrategy).initNewData(any(), any());
 
-        SyllabusesTemplatemainsection tplSec = new SyllabusesTemplatemainsection(10L);
-        tplSec.setCode("SEC_1");
-        when(templateMainRepo.findByTemplateIdOrderByPositionAsc(newTpl)).thenReturn(List.of(tplSec));
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> cloneService.cloneOutlinesToNewTemplate(2L));
 
-        SyllabusesSyllabus oldSyl = new SyllabusesSyllabus(100L);
-        oldSyl.setName("CS101");
-        when(syllabusRepo.findByTemplateId(oldTpl)).thenReturn(List.of(oldSyl));
-        when(mainSectionRepo.findBySyllabusId(oldSyl)).thenReturn(Collections.emptyList());
+        assertEquals("DB write failure", ex.getMessage());
+    }
 
-        SyllabusesTemplatesubsection tplText = new SyllabusesTemplatesubsection(41L);
-        tplText.setCode("SUB_TEXT");
-        tplText.setType("text");
-        when(templateSubRepo.findByMainSectionId(tplSec)).thenReturn(List.of(tplText));
-
-        stubSavePassThrough();
+    @Test
+    void cloneOutlinesToNewTemplate_whenTotalSubSectionCountMismatches_shouldThrowRuntimeException() {
+        buildSingleSubScenario("text");
         when(subSectionRepo.countBySyllabus(any())).thenReturn(0L);
 
         RuntimeException ex = assertThrows(RuntimeException.class,
@@ -242,27 +301,8 @@ class TemplateCloneServiceTest {
     }
 
     @Test
-    void cloneOutlinesToNewTemplate_textSubSectionCountMismatch_throwsRuntimeException() {
-        SyllabusesTemplatesyllabus oldTpl = buildTemplate(1L, "V1", null);
-        SyllabusesTemplatesyllabus newTpl = buildTemplate(2L, "V2", oldTpl);
-        when(templateRepo.findById(2L)).thenReturn(Optional.of(newTpl));
-        when(templateRepo.findById(1L)).thenReturn(Optional.of(oldTpl));
-
-        SyllabusesTemplatemainsection tplSec = new SyllabusesTemplatemainsection(10L);
-        tplSec.setCode("SEC_1");
-        when(templateMainRepo.findByTemplateIdOrderByPositionAsc(newTpl)).thenReturn(List.of(tplSec));
-
-        SyllabusesSyllabus oldSyl = new SyllabusesSyllabus(100L);
-        oldSyl.setName("CS101");
-        when(syllabusRepo.findByTemplateId(oldTpl)).thenReturn(List.of(oldSyl));
-        when(mainSectionRepo.findBySyllabusId(oldSyl)).thenReturn(Collections.emptyList());
-
-        SyllabusesTemplatesubsection tplText = new SyllabusesTemplatesubsection(41L);
-        tplText.setCode("SUB_TEXT");
-        tplText.setType("text");
-        when(templateSubRepo.findByMainSectionId(tplSec)).thenReturn(List.of(tplText));
-
-        stubSavePassThrough();
+    void cloneOutlinesToNewTemplate_whenTextSubSectionCountMismatches_shouldThrowRuntimeException() {
+        buildSingleSubScenario("text");
         when(subSectionRepo.countBySyllabus(any())).thenReturn(1L);
         when(textSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
 
@@ -270,5 +310,47 @@ class TemplateCloneServiceTest {
                 () -> cloneService.cloneOutlinesToNewTemplate(2L));
 
         assertTrue(ex.getMessage().contains("Thiếu bản ghi TextSubSection"));
+    }
+
+    @Test
+    void cloneOutlinesToNewTemplate_whenSelectionSubSectionCountMismatches_shouldThrowRuntimeException() {
+        buildSingleSubScenario("selection");
+        when(subSectionRepo.countBySyllabus(any())).thenReturn(1L);
+        when(textSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(selectionSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> cloneService.cloneOutlinesToNewTemplate(2L));
+
+        assertTrue(ex.getMessage().contains("Thiếu bản ghi SelectionSubSection"));
+    }
+
+    @Test
+    void cloneOutlinesToNewTemplate_whenTableSubSectionCountMismatches_shouldThrowRuntimeException() {
+        buildSingleSubScenario("table");
+        when(subSectionRepo.countBySyllabus(any())).thenReturn(1L);
+        when(textSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(selectionSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(tableSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> cloneService.cloneOutlinesToNewTemplate(2L));
+
+        assertTrue(ex.getMessage().contains("Thiếu bản ghi TableSubSection"));
+    }
+
+    @Test
+    void cloneOutlinesToNewTemplate_whenReferenceSubSectionCountMismatches_shouldThrowRuntimeException() {
+        buildSingleSubScenario("reference");
+        when(subSectionRepo.countBySyllabus(any())).thenReturn(1L);
+        when(textSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(selectionSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(tableSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+        when(referenceSubSectionRepo.countBySyllabus(any())).thenReturn(0L);
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> cloneService.cloneOutlinesToNewTemplate(2L));
+
+        assertTrue(ex.getMessage().contains("Thiếu bản ghi ReferenceSubSection"));
     }
 }

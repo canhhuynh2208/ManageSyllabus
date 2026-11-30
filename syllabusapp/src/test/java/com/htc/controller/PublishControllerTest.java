@@ -25,7 +25,7 @@ class PublishControllerTest {
     private PublishController publishController;
 
     @Test
-    void receivePublishRequest_validId_returnsOk() {
+    void receivePublishRequest_whenIdIsValid_shouldReturnOk() {
         doNothing().when(cloneService).cloneOutlinesToNewTemplate(10L);
 
         ResponseEntity<String> response = publishController.receivePublishRequest(10L);
@@ -36,7 +36,7 @@ class PublishControllerTest {
     }
 
     @Test
-    void receivePublishRequest_nullId_returnsBadRequest() {
+    void receivePublishRequest_whenIdIsNull_shouldReturnBadRequest() {
         ResponseEntity<String> response = publishController.receivePublishRequest(null);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
@@ -45,7 +45,7 @@ class PublishControllerTest {
     }
 
     @Test
-    void receivePublishRequest_zeroId_returnsBadRequest() {
+    void receivePublishRequest_whenIdIsZero_shouldReturnBadRequest() {
         ResponseEntity<String> response = publishController.receivePublishRequest(0L);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
@@ -54,7 +54,7 @@ class PublishControllerTest {
     }
 
     @Test
-    void receivePublishRequest_negativeId_returnsBadRequest() {
+    void receivePublishRequest_whenIdIsNegative_shouldReturnBadRequest() {
         ResponseEntity<String> response = publishController.receivePublishRequest(-5L);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
@@ -63,7 +63,7 @@ class PublishControllerTest {
     }
 
     @Test
-    void receivePublishRequest_serviceThrowsRuntimeException_returnsBadRequestWithMessage() {
+    void receivePublishRequest_whenServiceThrowsRuntimeException_shouldReturnBadRequestWithMessage() {
         doThrow(new RuntimeException("Không tìm thấy Template hiện tại"))
                 .when(cloneService).cloneOutlinesToNewTemplate(99L);
 

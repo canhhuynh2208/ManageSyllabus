@@ -1,3 +1,4 @@
+from django.db import DatabaseError
 import json
 from unittest.mock import patch
 
@@ -205,3 +206,111 @@ class UserServicePositiveTestCase(TestCase):
         user = User.objects.get(username="new_lec_001")
         self.assertTrue(user.check_password("StrongPassword123!"))
         self.assertTrue(Lecturer.objects.filter(user=user).exists())
+
+
+class ServicesCoreExtendedPositiveTestCase(TestCase):
+    def setUp(self):
+        self.faculty = Faculty.objects.create(name="Khoa CNTT SvcComplete")
+        self.user = User.objects.create_user(
+            username="lec_svc_cmp", password="StrongPassword123!", user_role="user"
+        )
+        self.lecturer = Lecturer.objects.create(user=self.user, faculty=self.faculty)
+        self.credit = Credit.objects.create(number_theory=3, number_practice=0, hour_self_study=45)
+        self.subject = Subject.objects.create(name="Mạng máy tính", code="NET101", credit=self.credit)
+        self.tpl = TemplateSyllabus.objects.create(name="Tpl Svc", version="1.0", is_active=True)
+        self.tpl_main = TemplateMainSection.objects.create(
+            template=self.tpl, name="Phần 1", code="sec_1", position=1
+        )
+        self.syllabus = Syllabus.objects.create(
+            name="NET101 Syl",
+            subject=self.subject,
+            lecturer=self.lecturer,
+            faculty=self.faculty,
+            template=self.tpl,
+            revision=3,
+        )
+        self.main_sec = MainSection.objects.create(
+            syllabus=self.syllabus, name="Phần 1", code="sec_1", position=1
+        )
+
+    def test_build_style_updated_payload_includes_all_fields(self):
+        payload = NotifyService._build_style_updated_payload(2, "CNTT", {"a": "b"})
+        self.assertEqual(payload["action"], "style_updated")
+        self.assertEqual(payload["template_id"], 2)
+        self.assertEqual(payload["template_name"], "CNTT")
+        self.assertEqual(payload["label_overrides"], {"a": "b"})
+        self.assertIn("updated_at", payload)
+
+    def test_sync_main_sections_deletes_obsolete_main(self):
+        MainSection.objects.create(syllabus=self.syllabus, name="Cũ", code="sec_old", position=2)
+        TemplateSyncService._sync_main_sections(self.syllabus, [self.tpl_main])
+        self.assertFalse(MainSection.objects.filter(syllabus=self.syllabus, code="sec_old").exists())
+
+    def test_sync_single_syllabus_increments_revision(self):
+        TemplateSyncService._sync_single_syllabus(self.syllabus, [self.tpl_main], [])
+        self.syllabus.refresh_from_db()
+        self.assertEqual(self.syllabus.revision, 4)
+
+    def test_text_sync_update_preserves_content(self):
+        tpl_sub = TemplateTextSubSection.objects.create(
+            main_section=self.tpl_main,
+            name="Tên mới",
+            code="note_2",
+            type="text",
+            position=2,
+            display_mode="readonly",
+            place_holder="Mới",
+        )
+        sub = TextSubSection.objects.create(
+            main_section=self.main_sec,
+            name="Tên cũ",
+            code="note_2",
+            type="text",
+            position=1,
+            content="Nội dung giảng viên đã nhập",
+            display_mode="textarea",
+        )
+        TextSyncStrategy().update(sub, tpl_sub)
+        sub.refresh_from_db()
+        self.assertEqual(sub.name, "Tên mới")
+        self.assertEqual(sub.display_mode, "readonly")
+        self.assertEqual(sub.content, "Nội dung giảng viên đã nhập")
+
+    def test_selection_sync_update_changes_group(self):
+        g1 = AttributeGroup.objects.create(name="G1")
+        g2 = AttributeGroup.objects.create(name="G2")
+        tpl_sub = TemplateSelectionSubSection.objects.create(
+            main_section=self.tpl_main,
+            name="Sel New",
+            code="sel_u",
+            type="selection",
+            position=2,
+            attribute_group_id=g2.id,
+        )
+        sub = SelectionSubSection.objects.create(
+            main_section=self.main_sec,
+            name="Sel Old",
+            code="sel_u",
+            type="selection",
+            position=1,
+            attribute_group=g1,
+        )
+        SelectionSyncStrategy().update(sub, tpl_sub)
+        sub.refresh_from_db()
+        self.assertEqual(sub.name, "Sel New")
+        self.assertEqual(sub.attribute_group_id, g2.id)
+
+    def test_table_sync_create_copies_table_schema(self):
+        schema = {"columns": ["A", "B"], "rows": [["1", "2"]]}
+        tpl_sub = TemplateTableSubSection.objects.create(
+            main_section=self.tpl_main,
+            name="Bảng 1",
+            code="tbl_1",
+            type="table",
+            position=1,
+            table_schema=schema,
+        )
+        TableSyncStrategy().create(self.main_sec, tpl_sub)
+        created = TableSubSection.objects.get(main_section=self.main_sec, code="tbl_1")
+        self.assertEqual(created.data, schema)
+

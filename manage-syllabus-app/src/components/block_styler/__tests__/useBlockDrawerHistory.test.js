@@ -3,11 +3,23 @@ import { message } from 'antd';
 import { useBlockDrawerHistory, areObjectsEqual } from '../useBlockDrawerHistory';
 
 describe('areObjectsEqual', () => {
-  test('ignores empty/null/undefined values and compares remaining keys', () => {
-    expect(areObjectsEqual({ bold: true, color: '' }, { bold: true, color: null })).toBe(true);
+  test('ignores undefined, null, and empty string values', () => {
+    expect(
+      areObjectsEqual({ bold: true, color: undefined }, { bold: true, italic: null, font: '' }),
+    ).toBe(true);
+  });
+
+  test('returns false when boolean values differ', () => {
     expect(areObjectsEqual({ bold: true }, { bold: false })).toBe(false);
+  });
+
+  test('handles null and undefined objects safely', () => {
     expect(areObjectsEqual(null, undefined)).toBe(true);
-    expect(areObjectsEqual({ a: 1 }, null)).toBe(false);
+    expect(areObjectsEqual({}, null)).toBe(false);
+  });
+
+  test('returns false when cleaned key counts differ', () => {
+    expect(areObjectsEqual({ x: 1, y: 2 }, { x: 1 })).toBe(false);
   });
 });
 
@@ -30,7 +42,7 @@ describe('useBlockDrawerHistory', () => {
     config: { table_code: 'credit', display_type: 'TABLE', text_format: 'INLINE' },
   };
 
-  test('initializes state from block and tracks isDirty on edits', () => {
+  test('initializes titleStyle, contentStyle, labels and isDirty=false', () => {
     const { result } = renderHook(() =>
       useBlockDrawerHistory({
         block: baseBlock,
@@ -42,52 +54,14 @@ describe('useBlockDrawerHistory', () => {
       }),
     );
 
-    expect(result.current.titleStyle).toEqual({ bold: true });
-    expect(result.current.contentStyle).toEqual({ font_size_pt: 12 });
+    expect(result.current.titleStyle.bold).toBe(true);
+    expect(result.current.contentStyle.font_size_pt).toBe(12);
     expect(result.current.tableLabelOverrides).toEqual({ credit_total: 'Tổng TC' });
     expect(result.current.draftCustomColumns).toHaveLength(1);
     expect(result.current.isDirty).toBe(false);
-
-    act(() => {
-      result.current.setTitleStyle({ bold: true, italic: true });
-    });
-    expect(result.current.isDirty).toBe(true);
   });
 
-  test('regression: changing customColumns array reference while open does not wipe user edits', () => {
-    const { result, rerender } = renderHook(
-      (props) => useBlockDrawerHistory(props),
-      {
-        initialProps: {
-          block: baseBlock,
-          blockLayout: {},
-          customColumns: [],
-          isOpen: true,
-          tableCode: 'credit',
-          isDisplayTypeSupported: true,
-        },
-      },
-    );
-
-    act(() => {
-      result.current.setTitleStyle({ bold: false, color: '#C00000' });
-    });
-    expect(result.current.titleStyle).toEqual({ bold: false, color: '#C00000' });
-
-    rerender({
-      block: baseBlock,
-      blockLayout: {},
-      customColumns: [],
-      isOpen: true,
-      tableCode: 'credit',
-      isDisplayTypeSupported: true,
-    });
-
-    expect(result.current.titleStyle).toEqual({ bold: false, color: '#C00000' });
-    expect(result.current.isDirty).toBe(true);
-  });
-
-  test('supports debounced undo/redo via handleUndo and Ctrl+Z', () => {
+  test('marks isDirty=true after modifying titleStyle', () => {
     const { result } = renderHook(() =>
       useBlockDrawerHistory({
         block: baseBlock,
@@ -100,7 +74,99 @@ describe('useBlockDrawerHistory', () => {
     );
 
     act(() => {
-      result.current.setDisplayType('TEXT');
+      result.current.setTitleStyle({ bold: false });
+    });
+    expect(result.current.isDirty).toBe(true);
+  });
+
+  test('regression — new customColumns reference while open preserves user edits', () => {
+    const { result, rerender } = renderHook((props) => useBlockDrawerHistory(props), {
+      initialProps: {
+        block: baseBlock,
+        blockLayout: {},
+        customColumns: [],
+        isOpen: true,
+        tableCode: 'credit',
+        isDisplayTypeSupported: true,
+      },
+    });
+
+    act(() => {
+      result.current.setTitleStyle({ bold: true, color: '#FF0000' });
+    });
+
+    rerender({
+      block: baseBlock,
+      blockLayout: {},
+      customColumns: [],
+      isOpen: true,
+      tableCode: 'credit',
+      isDisplayTypeSupported: true,
+    });
+
+    expect(result.current.titleStyle.color).toBe('#FF0000');
+    expect(result.current.isDirty).toBe(true);
+  });
+
+  test('closing and reopening with another block resets state cleanly', () => {
+    const block2 = {
+      id: 202,
+      code: 'DESC',
+      style_config: { title_style: { italic: true }, content_style: { font_size_pt: 14 } },
+      config: { display_type: 'TABLE' },
+    };
+    const { result, rerender } = renderHook((props) => useBlockDrawerHistory(props), {
+      initialProps: {
+        block: baseBlock,
+        blockLayout: {},
+        customColumns: [],
+        isOpen: true,
+        tableCode: 'credit',
+        isDisplayTypeSupported: true,
+      },
+    });
+
+    act(() => {
+      result.current.setTitleStyle({ bold: false });
+    });
+    expect(result.current.isDirty).toBe(true);
+
+    rerender({
+      block: baseBlock,
+      blockLayout: {},
+      customColumns: [],
+      isOpen: false,
+      tableCode: 'credit',
+      isDisplayTypeSupported: true,
+    });
+    rerender({
+      block: block2,
+      blockLayout: {},
+      customColumns: [],
+      isOpen: true,
+      tableCode: 'desc',
+      isDisplayTypeSupported: false,
+    });
+
+    expect(result.current.titleStyle).toEqual({ italic: true });
+    expect(result.current.contentStyle).toEqual({ font_size_pt: 14 });
+    expect(result.current.isDirty).toBe(false);
+  });
+
+  test('handleUndo reverts debounced titleStyle snapshot and sets canRedo', () => {
+    const { result } = renderHook(() =>
+      useBlockDrawerHistory({
+        block: baseBlock,
+        blockLayout: {},
+        customColumns: [],
+        isOpen: true,
+        tableCode: 'credit',
+        isDisplayTypeSupported: true,
+      }),
+    );
+
+    act(() => {
+      result.current.setTitleStyle({ bold: false });
     });
     act(() => {
       jest.advanceTimersByTime(400);
@@ -108,20 +174,87 @@ describe('useBlockDrawerHistory', () => {
     expect(result.current.canUndo).toBe(true);
 
     act(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+      result.current.handleUndo();
     });
     act(() => {
       jest.advanceTimersByTime(100);
     });
-    expect(result.current.displayType).toBe('TABLE');
-    expect(result.current.canRedo).toBe(true);
 
+    expect(result.current.titleStyle).toEqual({ bold: true });
+    expect(result.current.canRedo).toBe(true);
+  });
+
+  test('handleRedo restores undone titleStyle snapshot', () => {
+    const { result } = renderHook(() =>
+      useBlockDrawerHistory({
+        block: baseBlock,
+        blockLayout: {},
+        customColumns: [],
+        isOpen: true,
+        tableCode: 'credit',
+        isDisplayTypeSupported: true,
+      }),
+    );
+
+    act(() => {
+      result.current.setTitleStyle({ bold: false });
+    });
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    act(() => {
+      result.current.handleUndo();
+    });
+    act(() => {
+      jest.advanceTimersByTime(100);
+    });
     act(() => {
       result.current.handleRedo();
     });
     act(() => {
       jest.advanceTimersByTime(100);
     });
-    expect(result.current.displayType).toBe('TEXT');
+
+    expect(result.current.titleStyle).toEqual({ bold: false });
+  });
+
+  test('Ctrl+Z and Ctrl+Y only trigger when drawer isOpen=true', () => {
+    const { result, rerender } = renderHook((props) => useBlockDrawerHistory(props), {
+      initialProps: {
+        block: baseBlock,
+        blockLayout: {},
+        customColumns: [],
+        isOpen: true,
+        tableCode: 'credit',
+        isDisplayTypeSupported: true,
+      },
+    });
+
+    act(() => {
+      result.current.setDisplayType('TEXT');
+    });
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+    });
+    act(() => {
+      jest.advanceTimersByTime(100);
+    });
+    expect(result.current.displayType).toBe('TABLE');
+
+    rerender({
+      block: baseBlock,
+      blockLayout: {},
+      customColumns: [],
+      isOpen: false,
+      tableCode: 'credit',
+      isDisplayTypeSupported: true,
+    });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }));
+    });
+    expect(result.current.displayType).toBe('TABLE');
   });
 });

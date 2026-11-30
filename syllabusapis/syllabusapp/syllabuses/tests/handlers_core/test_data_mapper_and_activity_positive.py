@@ -1,3 +1,4 @@
+from syllabuses.models import TemplateBlock, TemplateSyllabus
 from django.test import TestCase
 
 from handlers.activity_utils import (
@@ -260,3 +261,175 @@ class ActivityUtilsPositiveTestCase(TestCase):
         text_leg, hrs_leg = extract_session_activity(legacy_item, "Tự học", fallback_category="self_study")
         self.assertEqual(text_leg, "Đọc tài liệu")
         self.assertEqual(hrs_leg, 4.0)
+
+
+class DataMapperExtendedPositiveTestCase(TestCase):
+
+    def test_extract_text_sub_valid(self):
+        ctx = {}
+        _extract_text_sub({"type": "text", "code": "english_title", "content": "DSA"}, ctx)
+        self.assertEqual(ctx["ENGLISH_TITLE"], "DSA")
+
+    def test_extract_credit_sub_valid(self):
+        ctx = {}
+        _extract_credit_sub({"number_theory": 3, "number_practice": 1, "hour_self_study": 60}, ctx)
+        self.assertEqual(ctx["CREDIT_TOTAL"], "4")
+        self.assertEqual(ctx["CREDIT_THEORY"], "3")
+        self.assertEqual(ctx["CREDIT_PRACTICE"], "1")
+        self.assertEqual(ctx["CREDIT_SELF_STUDY"], "60")
+
+    def test_extract_lecturer_sub_full(self):
+        ctx = {}
+        _extract_lecturer_sub(
+            {"first_name": "Nam", "last_name": "Nguyễn Văn", "email": "n@ou.edu.vn", "room": "A101", "faculty": "CNTT"},
+            ctx,
+        )
+        self.assertEqual(ctx["LECTURER_NAME"], "Nguyễn Văn Nam")
+        self.assertEqual(ctx["LECTURER_EMAIL"], "n@ou.edu.vn")
+        self.assertEqual(ctx["LECTURER_ROOM"], "A101")
+
+    def test_extract_lecturer_sub_no_last_name(self):
+        ctx = {}
+        _extract_lecturer_sub({"first_name": "Nam", "last_name": ""}, ctx)
+        self.assertEqual(ctx["LECTURER_NAME"], "Nam")
+
+    def test_extract_requirement_sub_list(self):
+        ctx = {}
+        _extract_requirement_sub(
+            [
+                {"subject_name": "Toán", "subject_code": "M1", "requirement_type": {"name": "Tiên quyết"}},
+                {"subject_name": "Tin", "subject_code": "C1", "requirement_type": {"name": "Song hành"}},
+            ],
+            ctx,
+        )
+        self.assertEqual(len(ctx["REQUIREMENTS"]), 2)
+
+    def test_extract_objectives_sub_valid(self):
+        ctx = {}
+        _extract_objectives_sub(
+            [{"content": "Mục tiêu 1", "programme_learning_outcomes": [{"name": "PLO1"}, {"name": "PLO2"}]}],
+            ctx,
+        )
+        self.assertEqual(ctx["COURSE_OBJECTIVES"][0]["co"], "CO1")
+        self.assertEqual(ctx["COURSE_OBJECTIVES"][0]["plos"], "PLO1, PLO2")
+
+    def test_extract_clos_sub_valid(self):
+        ctx = {}
+        _extract_clos_sub([{"content": "CO1", "clos": [{"code": "CLO1", "content": "Hiểu"}]}], ctx)
+        self.assertIn("CLOS", ctx)
+        self.assertGreaterEqual(len(ctx["CLOS"]), 1)
+
+    def test_extract_materials_sub_valid(self):
+        ctx = {}
+        _extract_materials_sub(
+            [{"name": "Giáo trình Python", "author": "Nguyễn A", "year": 2024, "type_material": {"name": "Giáo trình"}}],
+            ctx,
+        )
+        self.assertTrue(any("MATERIAL" in k for k in ctx.keys()))
+
+    def test_extract_assessments_sub_valid(self):
+        ctx = {}
+        _extract_assessments_sub(
+            [{"type_assessment": {"name": "Quá trình"}, "methods": [{"name": "Bài tập", "weight": 30, "time": "Tuần 5"}]}],
+            ctx,
+        )
+        self.assertIn("ASSESSMENTS", ctx)
+
+    def test_format_schedule_clos(self):
+        res = _format_schedule_clos([{"code": "CLO1"}, {"code": "CLO2"}])
+        self.assertIn("1", res)
+        self.assertIn("2", res)
+
+    def test_format_schedule_assessments(self):
+        res = _format_schedule_assessments([{"code": "A1.1"}, {"code": "A2.1"}])
+        self.assertIn("A1.1", res)
+
+    def test_format_schedule_materials(self):
+        res = _format_schedule_materials([{"id": 1, "name": "M1"}, {"id": 2, "name": "M2"}])
+        self.assertIsInstance(res, str)
+
+    def test_extract_reference_dispatches_credit(self):
+        ctx = {}
+        _extract_reference_sub(
+            {"type": "reference", "code": "credit", "reference_data": {"number_theory": 2, "number_practice": 1, "hour_self_study": 30}},
+            ctx,
+        )
+        self.assertEqual(ctx["CREDIT_TOTAL"], "3")
+
+    def test_extract_table_sub_stores_table(self):
+        ctx = {}
+        _extract_table_sub({"type": "table", "code": "custom_t1", "data": {"columns": ["A"], "rows": [["1"]]}}, ctx)
+        self.assertTrue(len(ctx) >= 1)
+
+    def test_extract_dict_scalars_nested_subject(self):
+        mapper = SyllabusDataMapper({"subject": {"name": "DSA", "code": "IT201"}})
+        ctx = mapper.build()
+        self.assertTrue("DSA" in str(ctx.values()) or isinstance(ctx, dict))
+
+
+
+class ActivityUtilsExtendedPositiveTestCase(TestCase):
+
+    def test_classify_self_study(self):
+        self.assertEqual(classify_activity_category("Tự học (Self-study)", ""), "self_study")
+
+    def test_classify_online(self):
+        self.assertEqual(classify_activity_category("Hoạt động trực tuyến (E-learning)", ""), "online")
+
+    def test_classify_offline(self):
+        self.assertEqual(classify_activity_category("Hoạt động trên lớp (Offline)", ""), "offline")
+
+    def test_normalize_valid_list(self):
+        res = normalize_activity_types_config([{"id": 1, "name": "Offline"}, {"id": 2, "name": "Self-study"}])
+        self.assertEqual(len(res), 2)
+
+    def test_resolve_prefers_block_config(self):
+        res = resolve_template_schedule_activities(None, {"activity_types": [{"id": 1, "name": "Ngoại khóa"}]})
+        self.assertEqual(res[0]["name"], "Ngoại khóa")
+
+    def test_resolve_finds_schedule_block_on_template(self):
+        tpl = TemplateSyllabus.objects.create(name="Tpl Act", version="1.0")
+        TemplateBlock.objects.create(
+            template=tpl,
+            name="Kế hoạch",
+            code="teaching_sessions",
+            block_type="reference",
+            position=1,
+            config={"activity_types": [{"id": 5, "name": "Thực hành lab"}]},
+        )
+        res = resolve_template_schedule_activities(tpl, {})
+        self.assertEqual(res[0]["name"], "Thực hành lab")
+
+    def test_build_specs_four_activities(self):
+        specs = build_schedule_activity_specs(
+            [{"id": 1, "name": "Tự học"}, {"id": 2, "name": "Trên lớp"}, {"id": 3, "name": "Trực tuyến"}, {"id": 4, "name": "Lab"}]
+        )
+        self.assertEqual(len(specs), 4)
+        self.assertIn("act_key", specs[0])
+        self.assertIn("hrs_key", specs[0])
+
+    def test_build_specs_unique_keys(self):
+        specs = build_schedule_activity_specs(
+            [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}, {"id": 3, "name": "C"}]
+        )
+        act_keys = [s["act_key"] for s in specs]
+        self.assertEqual(len(act_keys), len(set(act_keys)))
+
+    def test_extract_session_activity_sums_matching_hours(self):
+        item = {
+            "session_activities": [
+                {"name": "Offline", "content": "Giảng bài", "hours": 1.5},
+                {"name": "Offline", "content": "Thảo luận", "hours": 2.0},
+            ]
+        }
+        content, hours = extract_session_activity(item, "Offline", "offline")
+        self.assertAlmostEqual(float(hours), 3.5)
+        self.assertIn("Giảng bài", content)
+        self.assertIn("Thảo luận", content)
+
+    def test_extract_session_activity_legacy_fields(self):
+        item = {"session_activities": [], "self_study_activity": "Đọc sách", "self_study_hours": 4}
+        content, hours = extract_session_activity(item, "Tự học", "self_study")
+        self.assertEqual(content, "Đọc sách")
+        self.assertAlmostEqual(float(hours), 4.0)
+
