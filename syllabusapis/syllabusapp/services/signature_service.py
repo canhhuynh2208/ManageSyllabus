@@ -45,6 +45,8 @@ class SignatureService:
 
         try:
             im = Image.open(io.BytesIO(img_bytes))
+            if im.format not in {"PNG", "JPEG", "WEBP", "BMP", "GIF"}:
+                return None
             im_rgba = cls._ensure_transparent_background(im)
             im_cropped = cls._crop_signature_padding(im_rgba)
 
@@ -53,8 +55,7 @@ class SignatureService:
             filename = f"{prefix}_{int(time.time())}.png"
             return ContentFile(buffer.getvalue(), name=filename)
         except Exception:
-            filename = f"{prefix}_{int(time.time())}.png"
-            return ContentFile(img_bytes, name=filename)
+            return None
 
     @staticmethod
     def _ensure_transparent_background(im) -> "Image":

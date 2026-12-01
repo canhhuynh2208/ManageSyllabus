@@ -23,6 +23,19 @@ class FacultySerializer(serializers.ModelSerializer):
             'name': {'validators': []}
         }
 
+    def validate_name(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError("Tên khoa không được để trống.")
+        if self.parent is not None:
+            return cleaned
+        qs = Faculty.objects.filter(name__iexact=cleaned)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(f'Khoa "{cleaned}" đã tồn tại.')
+        return cleaned
+
 class LecturerSerializer(serializers.ModelSerializer):
     faculty = FacultySerializer()
     signature_image = serializers.SerializerMethodField()
@@ -1285,7 +1298,7 @@ class TrainingProgramSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         major_data = validated_data.pop('major')
-        inherit_from_id = validated_data.pop('inherit_from_id')
+        inherit_from_id = validated_data.pop('inherit_from_id', None)
 
         try:
             major_instance = Major.objects.get(id=major_data['id'])
