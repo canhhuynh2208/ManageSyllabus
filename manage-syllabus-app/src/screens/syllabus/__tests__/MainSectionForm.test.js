@@ -20,7 +20,7 @@ jest.mock("../../../services/customColumnService", () => ({
   },
 }));
 
-jest.mock("../../../components/SubSectionRender", () => () => (
+jest.mock("../../../components/syllabus_form/SubSectionRenderer", () => () => (
   <div data-testid="mock-subsection-renderer" />
 ));
 

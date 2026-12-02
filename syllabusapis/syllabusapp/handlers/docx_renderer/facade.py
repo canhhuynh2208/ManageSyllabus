@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def _to_roman(n: int) -> str:
+    """Chuyển đổi số nguyên dương sang chữ số La Mã."""
     if n <= 0:
         return str(n)
     val_map = (
@@ -54,6 +55,10 @@ class ShellDocxRenderer:
     def __init__(self):
         self.header_footer_renderer = HeaderFooterRenderer()
 
+    # [Kỹ thuật: Facade Pattern & Render Pipeline]
+    # Gom nhiều subsystem phức tạp (HeaderFooterRenderer, BlockProcessor,
+    # TableManager, StyleManager, StylesXmlInjector) sau một cổng render()
+    # duy nhất chạy theo pipeline tuần tự, giúp caller không cần biết chi tiết.
     def render(
         self,
         template: TemplateSyllabus,
@@ -136,6 +141,7 @@ class ShellDocxRenderer:
         sub_sections_map: dict,
         syllabus: Syllabus | None,
     ) -> None:
+        """Duyệt các mục chính và render lần lượt từng block có áp style."""
         main_sections = template.main_sections.all().order_by("position")
         blocks = TemplateBlock.objects.filter(template=template, is_active=True)
         block_by_code = {b.config.get("code") or b.code: b for b in blocks}
@@ -178,6 +184,7 @@ class ShellDocxRenderer:
         sub_pos: int | None,
         draft_configs: dict | None = None,
     ) -> None:
+        """Áp dụng cấu hình nháp và ủy quyền render một block cho processor."""
         temp_block = copy.copy(block)
         draft = draft_styles.get(block.code)
         temp_block.style_config = draft if draft else (block.style_config or {})
@@ -196,6 +203,7 @@ class ShellDocxRenderer:
     def _render_main_section_header(
         self, doc: Document, main_section, block_layout: dict | None = None
     ) -> None:
+        """Render tiêu đề mục lớn kèm số La Mã và style tương ứng."""
         pos = getattr(main_section, "position", 1) or 1
         roman = _to_roman(pos)
         ms_name = (main_section.name or "").strip()
@@ -222,6 +230,7 @@ class ShellDocxRenderer:
         _append_xml_to_body(doc, xml_header)
 
     def _extract_sub_sections(self, syllabus: Syllabus | None) -> dict:
+        """Trích xuất bản đồ sub_sections theo mã từ đối tượng syllabus."""
         if not syllabus:
             return {}
         try:
@@ -245,6 +254,7 @@ class ShellDocxRenderer:
         return Document()
 
     def _resolve_shell_path(self, template: TemplateSyllabus) -> str | None:
+        """Tìm đường dẫn file shell DOCX khả dụng từ đối tượng template."""
         if template.file and os.path.exists(template.file.path):
             return template.file.path
 
@@ -256,6 +266,9 @@ class ShellDocxRenderer:
 
         return None
 
+    # [Kỹ thuật: OOXML Settings Injection (updateFields)]
+    # Ghi thẻ <w:updateFields w:val="true"/> vào word/settings.xml để MS Word
+    # tự động tính lại các trường động (PAGE/NUMPAGES) ngay khi người dùng mở.
     @staticmethod
     def _enable_update_fields_on_open(doc: Document) -> None:
         """Bật cờ updateFields để MS Word tự cập nhật số trang PAGE/NUMPAGES khi mở file."""
@@ -273,6 +286,7 @@ class ShellDocxRenderer:
 
     @staticmethod
     def _clear_hf_part(part) -> None:
+        """Xóa toàn bộ phần tử XML con trong một phần header hoặc footer."""
         if part is None or part.is_linked_to_previous:
             return
         el = part._element

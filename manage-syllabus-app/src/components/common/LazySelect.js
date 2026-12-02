@@ -2,7 +2,7 @@ import React, {useState, useEffect, useRef, useCallback, useMemo} from "react";
 import {Select} from "antd";
 import PropTypes from "prop-types";
 import {authApis} from "../../config/Apis";
-import MySpinner from "../MySpinner";
+import MySpinner from "./LoadingSpinner";
 
 const DELAY_SPINNER_MS = 500;
 const DEFAULT_DEBOUNCE_MS = 400;

@@ -33,7 +33,7 @@ import {MyUserContext} from "../../config/contexts/MyContext";
 import {authApis, endpoints} from "../../config/Apis";
 import SignatureService from "../../services/signatureService";
 import {resolveMediaUrl} from "../../utils/mediaUtils";
-import MySpinner from "../../components/MySpinner";
+import MySpinner from "../../components/common/LoadingSpinner";
 import LazySelect from "../../components/common/LazySelect";
 
 const {Title, Text} = Typography;

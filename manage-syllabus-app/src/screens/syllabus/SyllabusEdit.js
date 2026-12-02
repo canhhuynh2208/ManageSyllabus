@@ -23,7 +23,7 @@ import {
 import {authApis, endpoints} from "../../config/Apis";
 import cookies from "react-cookies";
 import {MyUserContext} from "../../config/contexts/MyContext";
-import MySpinner from "../../components/MySpinner";
+import MySpinner from "../../components/common/LoadingSpinner";
 import MainSectionForm from "./MainSectionForm";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
 import CustomColumnService from "../../services/customColumnService";

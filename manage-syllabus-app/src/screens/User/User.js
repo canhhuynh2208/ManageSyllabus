@@ -30,10 +30,10 @@ import SignatureService from "../../services/signatureService";
 import {resolveMediaUrl} from "../../utils/mediaUtils";
 import {MyUserContext} from "../../config/contexts/MyContext";
 import {authApis, endpoints} from "../../config/Apis";
-import MySpinner from "../../components/MySpinner";
+import MySpinner from "../../components/common/LoadingSpinner";
 import LazySelect from "../../components/common/LazySelect";
 import dayjs from "dayjs";
-import CleanInput from "../../components/CleanInput";
+import CleanInput from "../../components/common/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
 
 const {Title, Text} = Typography;

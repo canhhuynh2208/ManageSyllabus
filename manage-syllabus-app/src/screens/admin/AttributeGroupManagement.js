@@ -22,7 +22,7 @@ import {
 import {authApis, endpoints} from "../../config/Apis";
 import {useNavigate, useLocation} from "react-router-dom";
 import {MyUserContext} from "../../config/contexts/MyContext";
-import CleanInput from "../../components/CleanInput";
+import CleanInput from "../../components/common/CleanInput";
 import {cleanWhitespace} from "../../utils/stringUtils";
 
 const {Text} = Typography;

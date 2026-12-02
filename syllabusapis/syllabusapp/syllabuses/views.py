@@ -78,6 +78,7 @@ class UserView(mixins.ListModelMixin,
     http_method_names = ['get', 'post', 'patch', 'put', 'delete']
 
     def get_queryset(self):
+        """Trả về danh sách người dùng theo vai trò của tài khoản hiện tại."""
         base_query = User.objects.select_related(
             'lecturer_profile', 'lecturer_profile__faculty'
         ).order_by('-id')
@@ -92,16 +93,19 @@ class UserView(mixins.ListModelMixin,
         return base_query.filter(is_active=True)
 
     def get_serializer_class(self):
+        """Chọn serializer tương ứng cho tạo mới hoặc xem/cập nhật người dùng."""
         if self.action == 'create':
             return UserSerializer
         return UserDetailSerializer
 
     def get_permissions(self):
+        """Áp dụng phân quyền đăng nhập cho thao tác cá nhân và Admin cho quản trị."""
         if self.action in ['current_user', 'user_signature', 'change_password']:
             return [permissions.IsAuthenticated()]
         return [perms.IsAdmin()]
 
     def update(self, request, *args, **kwargs):
+        """Cập nhật thông tin tài khoản người dùng và ghi log nếu lỗi validation."""
         partial = kwargs.pop('partial', False)
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
@@ -117,6 +121,7 @@ class UserView(mixins.ListModelMixin,
     @action(detail=False, methods=['get', 'post', 'delete'], url_path='signature',
             permission_classes=[permissions.IsAuthenticated])
     def user_signature(self, request):
+        """Xem, tải lên hoặc xóa ảnh chữ ký cá nhân của người dùng hiện tại."""
         lecturer = getattr(request.user, 'lecturer_profile', None)
         if not lecturer:
             lecturer, _ = Lecturer.objects.get_or_create(user=request.user)
@@ -146,6 +151,7 @@ class UserView(mixins.ListModelMixin,
         return Response({'signature_url': sig_url}, status=status.HTTP_200_OK)
 
     def _build_absolute_sig_url(self, request, lecturer) -> str | None:
+        """Tạo URL tuyệt đối cho ảnh chữ ký cá nhân của giảng viên."""
         if not lecturer or not lecturer.signature_image:
             return None
         try:
@@ -154,10 +160,12 @@ class UserView(mixins.ListModelMixin,
             return lecturer.signature_image.url
 
     def partial_update(self, request, *args, **kwargs):
+        """Cập nhật một phần thông tin tài khoản người dùng."""
         kwargs['partial'] = True
         return self.update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
+        """Vô hiệu hóa tài khoản người dùng thay vì xóa cứng."""
         instance = self.get_object()
         if instance.id == request.user.id:
             return Response(
@@ -175,6 +183,7 @@ class UserView(mixins.ListModelMixin,
 
     @action(detail=True, methods=['post'], url_path='activate', permission_classes=[perms.IsAdmin])
     def activate(self, request, pk=None):
+        """Kích hoạt lại tài khoản người dùng đã bị vô hiệu hóa."""
         instance = self.get_object()
         instance.is_active = True
         instance.active = True
@@ -187,6 +196,7 @@ class UserView(mixins.ListModelMixin,
     @action(detail=False, methods=['get', 'patch'], url_path='current-user',
             permission_classes=[permissions.IsAuthenticated])
     def current_user(self, request):
+        """Lấy hoặc cập nhật thông tin cá nhân của người dùng đang đăng nhập."""
         u = request.user
         if request.method == 'PATCH':
             serializer = self.get_serializer(u, data=request.data, partial=True)
@@ -199,6 +209,7 @@ class UserView(mixins.ListModelMixin,
     @action(detail=False, methods=['post'], url_path='change-password',
             permission_classes=[permissions.IsAuthenticated])
     def change_password(self, request):
+        """Xác thực mật khẩu cũ và đổi mật khẩu cho người dùng hiện tại."""
         user = request.user
         old_password = request.data.get('old_password')
         new_password = request.data.get('new_password')
@@ -248,11 +259,13 @@ class SyllabusView(viewsets.ModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_class = SyllabusFilter
     def get_serializer_class(self):
+        """Chọn serializer chi tiết khi xem/sửa và cơ bản khi liệt kê/tạo."""
         if self.action in ['retrieve', 'update', 'partial_update']:
             return SyllabusDetailSerializer
         return SyllabusSerializer
 
     def get_permissions(self):
+        """Phân quyền thao tác đề cương theo hành động và vai trò."""
         if self.action == 'create':
             return [perms.IsAdmin()]
         if self.action == 'bulk_update_deadlines':
@@ -260,6 +273,7 @@ class SyllabusView(viewsets.ModelViewSet):
         return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
+        """Lọc danh sách đề cương theo quyền truy cập của người dùng."""
         query = self.queryset
         user = self.request.user
         if not user.is_authenticated:
@@ -272,6 +286,7 @@ class SyllabusView(viewsets.ModelViewSet):
         return query.filter(lecturer__user=user)
 
     def perform_update(self, serializer):
+        """Kiểm tra trạng thái duyệt, hạn biên soạn và lưu lịch sử chỉnh sửa."""
         instance = serializer.instance
         if instance and instance.is_approved:
             from rest_framework.exceptions import ValidationError
@@ -294,6 +309,7 @@ class SyllabusView(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['patch'], url_path='bulk-update-deadlines')
     def bulk_update_deadlines(self, request):
+        """Cập nhật hàng loạt thời hạn biên soạn cho danh sách đề cương."""
         ids = request.data.get('ids', [])
         start_date = request.data.get('start_date')
         end_date = request.data.get('end_date')
@@ -328,6 +344,7 @@ class SyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='clos')
     def get_clos(self, request, pk=None):
+        """Trả về danh sách chuẩn đầu ra môn học (CLO) của đề cương."""
         syllabus = self.get_object()
         clos = CourseLearningOutcome.objects.filter(course_objective__syllabus=syllabus)
 
@@ -342,6 +359,7 @@ class SyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='assessments')
     def get_assessments(self, request, pk=None):
+        """Trả về danh sách loại hình đánh giá của đề cương."""
         syllabus = self.get_object()
         assessments = Assessment.objects.filter(syllabus=syllabus).select_related('type_assessment')
         data = [{
@@ -353,6 +371,7 @@ class SyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='learning-materials')
     def get_learning_materials(self, request, pk=None):
+        """Trả về danh sách tài liệu học tập của đề cương."""
         syllabus = self.get_object()
         learning_materials = LearningMaterial.objects.filter(syllabuses_rel=syllabus)
         data = [{
@@ -363,6 +382,7 @@ class SyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get', 'post', 'put'], url_path='custom-values')
     def custom_values(self, request, pk=None):
+        """Lấy hoặc lưu giá trị các cột tùy biến cho đề cương."""
         syllabus = self.get_object()
         template = getattr(syllabus, 'template', None)
         if not template:
@@ -413,6 +433,7 @@ class SyllabusView(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'], url_path='signatures',
             permission_classes=[permissions.IsAuthenticated])
     def get_signatures(self, request, pk=None):
+        """Lấy danh sách chữ ký số trên đề cương theo thời gian ký."""
         syllabus = self.get_object()
         from syllabuses.serializer import SyllabusSignatureSerializer
         sigs = syllabus.signatures.order_by('signed_at')
@@ -421,6 +442,7 @@ class SyllabusView(viewsets.ModelViewSet):
     @action(detail=True, methods=['get'], url_path='validation-status',
             permission_classes=[permissions.IsAuthenticated])
     def validation_status(self, request, pk=None):
+        """Kiểm tra mức độ hoàn thiện nội dung của đề cương trước khi ký."""
         syllabus = self.get_object()
         from services.signature_service import SignatureService
         is_complete, missing_items = SignatureService.validate_syllabus_completeness(syllabus)
@@ -432,6 +454,7 @@ class SyllabusView(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='sign',
             permission_classes=[permissions.IsAuthenticated])
     def sign_syllabus(self, request, pk=None):
+        """Thực hiện ký số xác nhận đề cương theo vai trò người ký."""
         syllabus = self.get_object()
         role = request.data.get('role')
         image_data = request.data.get('signature_image') or request.FILES.get('signature_image')
@@ -454,6 +477,7 @@ class SyllabusView(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='approve',
             permission_classes=[permissions.IsAuthenticated])
     def approve_syllabus(self, request, pk=None):
+        """Kiểm tra điều kiện hợp lệ và phê duyệt đề cương."""
         syllabus = self.get_object()
         if not self._can_approve_syllabus(request.user, syllabus):
             return Response(
@@ -517,6 +541,7 @@ class SyllabusView(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='unapprove',
             permission_classes=[permissions.IsAuthenticated])
     def unapprove_syllabus(self, request, pk=None):
+        """Hủy phê duyệt đề cương, chuyển về Bản nháp và thông báo giảng viên."""
         syllabus = self.get_object()
         if not self._can_approve_syllabus(request.user, syllabus):
             return Response(
@@ -550,6 +575,7 @@ class SyllabusView(viewsets.ModelViewSet):
         }, status=status.HTTP_200_OK)
 
     def _can_approve_syllabus(self, user, syllabus) -> bool:
+        """Kiểm tra người dùng có quyền duyệt hoặc hủy duyệt đề cương."""
         if user.is_superuser or getattr(user, 'user_role', None) in ['admin', 'specialist']:
             return True
         lecturer = getattr(user, 'lecturer_profile', None)
@@ -573,16 +599,19 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
     filterset_class = TemplateFilter
 
     def get_serializer_class(self):
+        """Chọn serializer chi tiết khi xem/sửa và cơ bản khi liệt kê."""
         if self.action in ['retrieve', 'update', 'partial_update']:
             return TemplateSyllabusSerializer
         return TemplateSyllabusBasicSerializer
 
     def get_permissions(self):
+        """Cho phép đăng nhập xem cột tùy biến, thao tác khác cần quyền quản trị."""
         if self.action == 'custom_columns' and self.request.method == 'GET':
             return [permissions.IsAuthenticated()]
         return [(perms.IsSpecialist | perms.IsAdmin)()]
 
     def _clone_template_files(self, old_template, new_template):
+        """Sao chép file DOCX gốc và file sạch từ biểu mẫu cũ sang biểu mẫu mới."""
         if old_template.file and old_template.file.name:
             try:
                 old_template.file.open('rb')
@@ -613,6 +642,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
                 pass
 
     def _clone_custom_columns(self, old_template, new_template):
+        """Nhân bản các cột tùy biến đang hoạt động sang biểu mẫu mới."""
         for col in old_template.custom_columns.filter(is_active=True):
             CustomColumn.objects.create(
                 template=new_template,
@@ -628,6 +658,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @staticmethod
     def _merge_cloned_block_config(old_cfg: dict | None, new_cfg: dict | None) -> dict:
+        """Gộp cấu hình block cũ với các khóa mặc định mới chưa có."""
         merged = copy.deepcopy(old_cfg or {})
         for key, val in (new_cfg or {}).items():
             if key not in merged:
@@ -635,6 +666,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         return merged
 
     def _clone_template_blocks(self, old_template, new_template):
+        """Đồng bộ và sao chép cấu hình các block từ biểu mẫu cũ sang mới."""
         from services.template_block_sync_service import TemplateBlockSyncService
         TemplateBlockSyncService.sync_blocks_for_template(new_template)
         old_blocks = list(old_template.blocks.all())
@@ -671,6 +703,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
             )
 
     def _clone_sections(self, old_template, new_template):
+        """Nhân bản toàn bộ phần lớn và mục con sang biểu mẫu mới."""
         for old_main in old_template.main_sections.all():
             new_main = TemplateMainSection.objects.create(
                 name=old_main.name,
@@ -685,6 +718,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='clone')
     @transaction.atomic
     def clone_template(self, request, pk=None):
+        """Nhân bản toàn bộ biểu mẫu gồm file, phần mục, cột tùy biến và block."""
         old_template = self.get_object()
         new_name = request.data.get("new_name", old_template.name)
         new_version = request.data.get("new_version", f"{old_template.version}_copy")
@@ -787,6 +821,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @staticmethod
     def _delete_orphaned_template_file(old_name: str | None, new_name: str | None, template_id: int) -> None:
+        """Xóa file biểu mẫu cũ nếu không còn biểu mẫu nào khác sử dụng."""
         if not old_name or old_name == new_name:
             return
         in_use = TemplateSyllabus.objects.exclude(id=template_id).filter(
@@ -880,6 +915,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get', 'post'], url_path='blocks')
     def blocks(self, request, pk=None):
+        """Lấy danh sách block đã đồng bộ, sắp xếp lại hoặc tạo block mới."""
         template = self.get_object()
         if request.method == 'GET':
             from services.template_block_sync_service import TemplateBlockSyncService
@@ -905,6 +941,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get', 'post'], url_path='custom-columns')
     def custom_columns(self, request, pk=None):
+        """Lấy danh sách hoặc thêm mới cột tùy biến cho bảng của biểu mẫu."""
         template = self.get_object()
         if request.method == 'GET':
             qs = CustomColumn.objects.filter(template=template, is_active=True)
@@ -932,6 +969,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get', 'patch'], url_path='header-footer')
     def header_footer(self, request, pk=None):
+        """Xem hoặc cập nhật cấu hình Header/Footer của biểu mẫu."""
         template = self.get_object()
         block_layout = template.block_layout or {}
         if request.method == 'GET':
@@ -958,6 +996,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         parser_classes=[parsers.MultiPartParser, parsers.FormParser],
     )
     def upload_logo(self, request, pk=None):
+        """Tải lên ảnh logo header mới và xóa logo cũ của biểu mẫu."""
         template = self.get_object()
         logo_file = request.FILES.get('logo')
         if not logo_file:
@@ -985,6 +1024,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @staticmethod
     def _delete_logo_by_url(logo_url: str) -> None:
+        """Xóa file logo trong bộ nhớ lưu trữ theo đường dẫn URL."""
         try:
             rel = logo_url.lstrip('/')
             if rel.startswith('media/'):
@@ -996,6 +1036,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['delete'], url_path='delete-logo')
     def delete_logo(self, request, pk=None):
+        """Xóa logo header hiện tại khỏi bộ nhớ và cấu hình biểu mẫu."""
         template = self.get_object()
         hf = (template.block_layout or {}).get('header_footer', {})
         logo_url = hf.get('header', {}).get('logo_url') or hf.get('logo_url')
@@ -1016,6 +1057,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @staticmethod
     def _update_template_logo(template, logo_url):
+        """Cập nhật đường dẫn logo header vào block_layout của biểu mẫu."""
         layout = dict(template.block_layout or {})
         hf = dict(layout.get('header_footer') or {})
         header = dict(hf.get('header') or {})
@@ -1041,6 +1083,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @classmethod
     def _parse_bulk_style_payload(cls, data: dict) -> tuple[dict, dict, str | None]:
+        """Phân tích và kiểm tra payload định dạng hàng loạt cho block."""
         if data.get("reset_default"):
             reset_title = bool(data.get("reset_title", True))
             reset_content = bool(data.get("reset_content", True))
@@ -1071,6 +1114,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='bulk-spacing')
     def bulk_spacing(self, request, pk=None):
+        """Áp dụng hoặc khôi phục định dạng hàng loạt cho các block."""
         template = self.get_object()
         scope = request.data.get("scope", "all")
         scope_value = request.data.get("scope_value")
@@ -1115,6 +1159,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='rollback-bulk-spacing')
     def rollback_bulk_spacing(self, request, pk=None):
+        """Hoàn tác lần áp dụng định dạng hàng loạt gần nhất từ snapshot."""
         template = self.get_object()
         layout = dict(template.block_layout or {})
         snapshot = layout.get("bulk_spacing_backup")
@@ -1146,6 +1191,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @staticmethod
     def _get_blocks_for_bulk(template, scope, scope_value):
+        """Lọc danh sách block thuộc phạm vi áp dụng định dạng hàng loạt."""
         qs = TemplateBlock.objects.filter(template=template, is_active=True)
         if scope == "main_section" and scope_value:
             try:
@@ -1178,6 +1224,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @staticmethod
     def _merge_style_section(existing: dict, updates: dict, overwrite: bool) -> dict:
+        """Gộp thuộc tính định dạng mới vào cấu hình hiện có của block."""
         merged = dict(existing or {})
         for key, val in updates.items():
             if overwrite or merged.get(key) is None:
@@ -1192,6 +1239,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         reset_title: bool,
         reset_content: bool,
     ) -> int:
+        """Sao lưu và xóa định dạng tiêu đề hoặc nội dung của các block."""
         if not blocks:
             return 0
         cls._backup_bulk_styles(template, blocks)
@@ -1211,6 +1259,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @staticmethod
     def _backup_bulk_styles(template, blocks) -> None:
+        """Lưu snapshot style_config của các block vào block_layout để hoàn tác."""
         snapshot = {str(b.id): dict(b.style_config or {}) for b in blocks}
         layout = dict(template.block_layout or {})
         layout["bulk_spacing_backup"] = snapshot
@@ -1232,6 +1281,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
         content_updates: dict,
         overwrite: bool,
     ) -> int:
+        """Sao lưu và cập nhật style_config hàng loạt cho danh sách block."""
         if not blocks:
             return 0
 
@@ -1257,6 +1307,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @staticmethod
     def _resolve_preview_syllabus(template, syllabus_id):
+        """Tìm đề cương theo ID để dùng làm dữ liệu xem trước biểu mẫu."""
         if syllabus_id:
             return Syllabus.objects.filter(id=syllabus_id).first()
         return None
@@ -1297,6 +1348,7 @@ class TemplateSyllabusView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch'], url_path=r'main-sections/(?P<ms_id>[^/.]+)/style')
     def update_main_section_style(self, request, pk=None, ms_id=None):
+        """Cập nhật cấu hình định dạng cho một phần lớn của biểu mẫu."""
         template = self.get_object()
         ms = None
         if str(ms_id).isdigit():
@@ -1328,6 +1380,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
     permission_classes = [perms.IsSpecialist | perms.IsAdmin]
 
     def get_queryset(self):
+        """Lấy danh sách block đang hoạt động, tự đồng bộ nếu có template_id."""
         qs = TemplateBlock.objects.filter(is_active=True)
         template_id = self.request.query_params.get('template_id') or self.request.query_params.get('template')
         if template_id:
@@ -1343,11 +1396,13 @@ class TemplateBlockView(viewsets.ModelViewSet):
         return qs.order_by('position')
 
     def perform_destroy(self, instance):
+        """Ẩn block bằng cách đặt cờ is_active thành False."""
         instance.is_active = False
         instance.save(update_fields=['is_active'])
 
     @staticmethod
     def _fallback_custom_columns_from_db(block):
+        """Truy vấn danh sách cột tùy biến đang hoạt động của block từ CSDL."""
         cfg = block.config or {}
         table_code = cfg.get("table_code") or cfg.get("code")
         if not table_code:
@@ -1364,6 +1419,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='preview-inline')
     def preview_inline(self, request, pk=None, template_id=None):
+        """Tạo dữ liệu xem trước nội tuyến cho một block của biểu mẫu."""
         block = self.get_object()
         if template_id and str(block.template_id) != str(template_id):
             return Response({"error": "Block không thuộc template được chỉ định."}, status=status.HTTP_404_NOT_FOUND)
@@ -1401,6 +1457,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
     @staticmethod
     def _create_batch_custom_columns(template_id, table_code, existing_count, new_cols):
+        """Tạo hàng loạt cột tùy biến mới cho một bảng trong biểu mẫu."""
         created = []
         for idx, col_data in enumerate(new_cols):
             col_key = generate_custom_column_key(template_id, table_code)
@@ -1428,6 +1485,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
     @staticmethod
     def _update_batch_custom_columns(template_id, updated_cols):
+        """Cập nhật hàng loạt metadata các cột tùy biến hiện có."""
         updated_result = []
         for col_data in updated_cols:
             col_id = col_data.get("id")
@@ -1458,6 +1516,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
     @staticmethod
     def _save_block_label_overrides(block, table_code: str, label_overrides: dict) -> None:
+        """Lưu nhãn tùy chỉnh của bảng vào block_layout và đồng bộ schema."""
         if not label_overrides or not isinstance(label_overrides, dict):
             return
         tpl = block.template
@@ -1477,6 +1536,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
     @staticmethod
     def _sync_custom_table_schema(block, table_code: str, clean_overrides: dict) -> None:
+        """Đồng bộ tiêu đề cột từ label_overrides vào schema bảng biểu mẫu."""
         from syllabuses.models import TemplateTableSubSection
         tpl_sub = TemplateTableSubSection.objects.filter(
             main_section__template_id=block.template_id,
@@ -1500,6 +1560,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
     @classmethod
     def _sync_schedule_activity_types(cls, config: dict, table_code: str) -> dict:
+        """Chuẩn hóa và kiểm tra danh sách hoạt động dạy học trong config."""
         if table_code not in {"teaching_schedule", "teaching_sessions"}:
             return config
         if not isinstance(config, dict) or "activity_types" not in config:
@@ -1530,6 +1591,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
     @staticmethod
     def _clear_stale_draft_overrides(block, cfg: dict) -> None:
+        """Xóa cấu hình nháp cũ của block trong block_layout sau khi lưu."""
         tpl = block.template
         layout = dict(tpl.block_layout or {})
         changed = False
@@ -1550,6 +1612,7 @@ class TemplateBlockView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='batch-save')
     def batch_save(self, request, pk=None, template_id=None):
+        """Lưu đồng bộ style, config, nhãn tùy chỉnh và cột tùy biến của block."""
         block = self.get_object()
         if template_id and str(block.template_id) != str(template_id):
             return Response({"error": "Block không thuộc template."}, status=status.HTTP_404_NOT_FOUND)
@@ -1604,11 +1667,13 @@ class CustomColumnView(viewsets.ModelViewSet):
     permission_classes = [perms.IsSpecialist | perms.IsAdmin]
 
     def get_permissions(self):
+        """Cho phép người dùng đăng nhập xem và yêu cầu quản trị khi sửa."""
         if self.action in ['list', 'retrieve']:
             return [permissions.IsAuthenticated()]
         return [(perms.IsSpecialist | perms.IsAdmin)()]
 
     def get_queryset(self):
+        """Lọc cột tùy biến đang hoạt động theo template_id và table_code."""
         qs = CustomColumn.objects.filter(is_active=True)
         template_id = self.request.query_params.get('template_id')
         table_code = self.request.query_params.get('table_code')
@@ -1619,10 +1684,12 @@ class CustomColumnView(viewsets.ModelViewSet):
         return qs.order_by('table_code', 'position')
 
     def perform_destroy(self, instance):
+        """Xóa mềm cột tùy biến bằng cách tắt cờ is_active."""
         instance.is_active = False
         instance.save(update_fields=['is_active'])
 
     def perform_update(self, serializer):
+        """Lưu thông tin cập nhật của cột tùy biến."""
         serializer.save()
 
 class FacultyView(mixins.ListModelMixin,
@@ -1638,6 +1705,7 @@ class FacultyView(mixins.ListModelMixin,
     http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_permissions(self):
+        """Yêu cầu quyền Admin khi thay đổi dữ liệu khoa, còn lại chỉ cần đăng nhập."""
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [perms.IsAdmin()]
         return [permissions.IsAuthenticated()]
@@ -1653,6 +1721,7 @@ class SubjectView(mixins.ListModelMixin,
     http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_permissions(self):
+        """Yêu cầu quyền Admin khi thay đổi môn học, còn lại chỉ cần đăng nhập."""
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [perms.IsAdmin()]
         return [permissions.IsAuthenticated()]
@@ -1673,6 +1742,7 @@ class MajorView(mixins.ListModelMixin,
     permission_classes = [perms.IsAdmin]
 
     def create(self, request, *args, **kwargs):
+        """Tạo mới chuyên ngành đào tạo sau khi xác thực dữ liệu."""
         serializer = self.get_serializer(data=request.data)
         if serializer.is_valid():
             serializer.save()
@@ -1680,6 +1750,7 @@ class MajorView(mixins.ListModelMixin,
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def update(self, request, *args, **kwargs):
+        """Cập nhật thông tin chuyên ngành đào tạo."""
         instance = self.get_object()
         serializer = self.get_serializer(
             instance,
@@ -1705,12 +1776,14 @@ class TrainingProgramView(mixins.ListModelMixin,
     http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_permissions(self):
+        """Yêu cầu quyền Admin khi thay đổi CTĐT, còn lại chỉ cần đăng nhập."""
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [perms.IsAdmin()]
         return [permissions.IsAuthenticated()]
 
     @action(detail=True, methods=['get'], url_path="syllabuses")
     def get_program_syllabuses(self, request, pk=None):
+        """Lấy danh sách đề cương thuộc CTĐT có lọc quyền và tìm kiếm."""
         user = self.request.user
         program = get_object_or_404(TrainingProgram, pk=pk)
         syllabuses = Syllabus.objects.filter(
@@ -1761,11 +1834,13 @@ class AttributeGroupView(viewsets.ModelViewSet):
     pagination_class = None
 
     def get_permissions(self):
+        """Cho phép đăng nhập xem nhóm thuộc tính, quản trị viên mới được sửa."""
         if self.action in ['list', 'retrieve']:
             return [permissions.IsAuthenticated()]
         return [(perms.IsAdmin | perms.IsSpecialist)()]
 
     def create(self, request, *args, **kwargs):
+        """Tạo mới nhóm thuộc tính kèm danh sách giá trị khởi tạo."""
         name = request.data.get('name', '').strip()
         if not name:
             return Response({'error': 'Tên nhóm danh mục không được để trống.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -1785,6 +1860,7 @@ class AttributeGroupView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='values')
     def add_value(self, request, pk=None):
+        """Thêm một giá trị mới vào nhóm thuộc tính."""
         group = self.get_object()
         val_name = str(request.data.get('name_value') or request.data.get('name') or '').strip()
         if not val_name:
@@ -1798,6 +1874,7 @@ class AttributeGroupView(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch', 'delete'], url_path=r'values/(?P<val_id>\d+)')
     def manage_value(self, request, pk=None, val_id=None):
+        """Đổi tên hoặc xóa một giá trị thuộc nhóm thuộc tính."""
         group = self.get_object()
         val = AttributeValue.objects.filter(attribute_group=group, id=val_id).first()
         if not val:
@@ -1833,11 +1910,13 @@ class ProgrammeLearningOutcomeView(mixins.ListModelMixin,
     http_method_names = ['get', 'post', 'patch', 'delete']
 
     def get_permissions(self):
+        """Yêu cầu quyền Admin khi thay đổi PLO, còn lại chỉ cần đăng nhập."""
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [perms.IsAdmin()]
         return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
+        """Trả về danh sách PLO sắp xếp tự nhiên theo độ dài và tên."""
         return ProgrammeLearningOutcome.objects.annotate(
             name_len=Length('name')
         ).order_by('name_len', 'name')
@@ -1864,6 +1943,7 @@ class ExportSyllabusDocxView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, syllabus_id):
+        """Xuất file DOCX chính thức cho đề cương đã được phê duyệt."""
         syllabus = Syllabus.objects.filter(id=syllabus_id).first()
         if not syllabus:
             return HttpResponse("Không tìm thấy đề cương.", status=404)
@@ -1888,6 +1968,7 @@ class ExportSyllabusDocxView(APIView):
 
     @staticmethod
     def _render_docx(syllabus):
+        """Chọn bộ render phù hợp để xuất đề cương ra luồng DOCX."""
         template = getattr(syllabus, 'template', None)
         if template and template.blocks.filter(is_active=True).exists():
             renderer = ShellDocxRenderer()
@@ -1907,6 +1988,7 @@ class ExportSyllabusDocxView(APIView):
         return renderer.render()
 
 def _authenticate_sse_request(request):
+    """Xác thực người dùng cho kết nối SSE qua OAuth2 header hoặc query token."""
     from oauth2_provider.contrib.rest_framework import OAuth2Authentication
     from oauth2_provider.models import AccessToken
 
@@ -1934,9 +2016,11 @@ class NotificationView(viewsets.GenericViewSet):
     pagination_class = NotificationPagination
 
     def get_queryset(self):
+        """Lấy danh sách thông báo của người dùng hiện tại theo thứ tự mới nhất."""
         return Notification.objects.filter(recipient=self.request.user).order_by('-created_at', '-id')
 
     def list(self, request, *args, **kwargs):
+        """Trả về danh sách thông báo có phân trang kèm số thông báo chưa đọc."""
         queryset = self.get_queryset()
         unread_count = queryset.filter(is_read=False).count()
         page = self.paginate_queryset(queryset)
@@ -1950,6 +2034,7 @@ class NotificationView(viewsets.GenericViewSet):
 
     @action(detail=True, methods=['patch'], url_path='read')
     def mark_read(self, request, pk=None):
+        """Đánh dấu một thông báo là đã đọc và trả về số chưa đọc còn lại."""
         notif = self.get_queryset().filter(pk=pk).first()
         if not notif:
             return Response({'error': 'Không tìm thấy thông báo.'}, status=status.HTTP_404_NOT_FOUND)
@@ -1963,11 +2048,17 @@ class NotificationView(viewsets.GenericViewSet):
 
     @action(detail=False, methods=['post'], url_path='read-all')
     def read_all(self, request):
+        """Đánh dấu tất cả thông báo chưa đọc của người dùng là đã đọc."""
         updated = self.get_queryset().filter(is_read=False).update(is_read=True)
         return Response({'updated_count': updated, 'unread_count': 0}, status=status.HTTP_200_OK)
 
 
+# [Kỹ thuật: Per-User SSE Channel (Server-Sent Events + Redis Pub/Sub)]
+# Dùng Python generator (yield) kết hợp StreamingHttpResponse để đẩy sự kiện
+# realtime qua kênh riêng `user_notify:<id>`. Header `X-Accel-Buffering: no`
+# buộc reverse proxy (Nginx) gửi từng chunk ngay thay vì gom buffer.
 def sse_sync_stream(request):
+    """Mở luồng SSE lắng nghe sự kiện đồng bộ và thông báo từ Redis."""
     user = _authenticate_sse_request(request)
     if not user:
         return HttpResponse("Unauthorized", status=401)
@@ -1975,6 +2066,7 @@ def sse_sync_stream(request):
     user_channel = f"user_notify:{user.id}"
 
     def event_stream():
+        """Lắng nghe các kênh Redis Pub/Sub và phát sự kiện SSE."""
         r = redis.StrictRedis(host='localhost', port=6379, db=0)
         pubsub = r.pubsub()
         pubsub.subscribe('syllabus_sync_channel', 'template_style_channel', user_channel)
@@ -1992,11 +2084,13 @@ class RegisterView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        """Đăng ký tài khoản người dùng mới thông qua UserService."""
         result, status_code = UserService.register_user(request.data)
         return Response(result, status=status_code)
 @method_decorator(csrf_exempt, name='dispatch')
 class CustomOauth2TokenView(TokenView):
     def post(self, request, *args, **kwargs):
+        """Kiểm tra thông tin đăng nhập trước khi cấp phát OAuth2 token."""
         grand_type = request.POST.get('grand_type')
 
         if grand_type == "password":

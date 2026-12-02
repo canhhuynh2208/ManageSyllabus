@@ -18,12 +18,12 @@ import {
   CheckCircleOutlined,
   ClockCircleOutlined,
 } from "@ant-design/icons";
-import MySpinner from "../../components/MySpinner";
+import MySpinner from "../../components/common/LoadingSpinner";
 import LazySelect from "../../components/common/LazySelect";
 import {useNavigate} from "react-router-dom";
 import {MyUserContext} from "../../config/contexts/MyContext";
 import SignatureService from "../../services/signatureService";
-import CleanInput from "../../components/CleanInput";
+import CleanInput from "../../components/common/CleanInput";
 
 const Home = () => {
   const [user] = useContext(MyUserContext);

@@ -7,6 +7,7 @@ W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 
 def _apply_paragraph_style(p: etree._Element, effective: dict) -> None:
+    """Áp dụng căn lề và giãn dòng vào phần tử w:pPr của đoạn văn."""
     pPr = p.find(f"{{{W_NS}}}pPr")
     if pPr is None:
         pPr = etree.Element(f"{{{W_NS}}}pPr")
@@ -39,6 +40,7 @@ def _apply_paragraph_style(p: etree._Element, effective: dict) -> None:
 
 
 def _apply_run_style(r: etree._Element, effective: dict) -> None:
+    """Áp dụng font, cỡ chữ, kiểu chữ và màu sắc vào phần tử w:rPr."""
     rPr = r.find(f"{{{W_NS}}}rPr")
     if rPr is None:
         rPr = etree.Element(f"{{{W_NS}}}rPr")
@@ -164,6 +166,7 @@ def _prepend_position_to_xml(xml_string: str, position: int | None) -> str:
 
 
 def _split_placeholder_run(p: etree._Element, run: etree._Element, text: str) -> etree._Element | None:
+    """Tách run chứa cả nhãn và placeholder {{...}} thành hai run."""
     idx = text.find("{{")
     if idx <= 0:
         return None
@@ -188,6 +191,7 @@ def _split_placeholder_run(p: etree._Element, run: etree._Element, text: str) ->
 
 
 def _split_runs_by_role(p: etree._Element) -> tuple[list, list]:
+    """Phân tách các run trong đoạn thành nhóm tiêu đề và nội dung."""
     title_runs = []
     content_runs = []
     for run in list(p.findall(f"{{{W_NS}}}r")):
@@ -250,6 +254,7 @@ def _apply_style_to_xml(
     fallback_style: dict | None = None,
     title_fallback: dict | None = None,
 ) -> str:
+    """Áp dụng style tiêu đề và nội dung cho đoạn XML snippet."""
     if not xml_snippet or not xml_snippet.strip():
         return xml_snippet
 

@@ -10,6 +10,7 @@ class StyleManager:
 
     @staticmethod
     def _render_heading(doc: Document, text: str, named_styles: dict, title_style: dict) -> None:
+        """Tạo đoạn tiêu đề phụ và áp dụng style từ named_styles và block."""
         fallback = named_styles.get("SYLLABUS_HEADING_2") or {}
         effective = dict(fallback)
         effective.update({k: v for k, v in title_style.items() if v is not None})
@@ -28,6 +29,7 @@ class StyleManager:
 
     @classmethod
     def _format_paragraphs(cls, paragraphs: list, content_style: dict | None, named_styles: dict) -> None:
+        """Định dạng căn lề, giãn dòng và kiểu chữ cho danh sách đoạn văn."""
         if not paragraphs:
             return
         fallback = named_styles.get("SYLLABUS_BODY") or {}
@@ -61,6 +63,7 @@ class StyleManager:
 
     @staticmethod
     def _get_effective_cell_style(base_style: dict, col_style: dict | None) -> dict:
+        """Gộp style cơ sở của bảng với style riêng của cột hiện tại."""
         if not col_style:
             return base_style
         effective = dict(base_style)
@@ -73,6 +76,7 @@ class StyleManager:
 
     @staticmethod
     def _format_cell(cell, style: dict, preserve_run_bold: bool = False) -> None:
+        """Áp dụng căn dọc, giãn dòng và định dạng font cho một ô bảng."""
         if not cell or not style:
             return
 
@@ -101,6 +105,7 @@ class StyleManager:
 
     @staticmethod
     def _is_matrix_table(table) -> bool:
+        """Kiểm tra bảng có phải là ma trận ánh xạ CLO-PLO hay không."""
         if not getattr(table, "rows", None) or not table.rows:
             return False
         cells = [c.text.strip().lower() for c in table.rows[0].cells]
@@ -108,6 +113,7 @@ class StyleManager:
 
     @classmethod
     def _format_matrix_table(cls, table, header_style: dict, body_style: dict) -> None:
+        """Định dạng căn giữa, in đậm tiêu đề và độ rộng cột bảng ma trận."""
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
         for row_idx, row in enumerate(table.rows):
             is_header = row_idx == 0
@@ -132,6 +138,7 @@ class StyleManager:
         is_landscape: bool | None = None,
         printable_width: int | None = None,
     ) -> None:
+        """Áp dụng style tiêu đề, nội dung và độ rộng cột cho một bảng."""
         if not table or not getattr(table, "rows", None):
             return
 
@@ -193,6 +200,7 @@ class StyleManager:
         is_kv_key: bool,
         preserve_run_bold: bool = False,
     ) -> None:
+        """Tính style hiệu lực và định dạng ô tại vị trí cụ thể trong bảng."""
         effective = cls._get_effective_cell_style(base, col_style)
         if align:
             effective = dict(effective, alignment=str(align).upper())
@@ -204,6 +212,7 @@ class StyleManager:
 
     @staticmethod
     def _detect_schedule_header_count(table) -> int:
+        """Xác định số dòng tiêu đề của bảng kế hoạch giảng dạy."""
         for idx, row in enumerate(table.rows):
             text = row.cells[0].text.strip() if row.cells else ""
             if "(1)" in text:
@@ -220,6 +229,7 @@ class StyleManager:
         is_sched: bool,
         header_cnt: int,
     ) -> str | None:
+        """Tra cứu cấu hình căn lề riêng cho ô theo chỉ số hàng và cột."""
         if not aligns:
             return None
         direct = aligns.get(f"{r},{c}")
@@ -247,6 +257,7 @@ class StyleManager:
         cell_alignments: dict,
         table_code: str = "",
     ) -> None:
+        """Duyệt qua các ô duy nhất trong bảng để áp dụng style tương ứng."""
         formatted_tcs = set()
         last_row_idx = len(table.rows) - 1
         is_sched = table_code in {"teaching_schedule", "teaching_sessions"}
@@ -285,6 +296,7 @@ class StyleManager:
         is_landscape: bool | None = None,
         printable_width: int | None = None,
     ) -> None:
+        """Định dạng toàn bộ danh sách bảng được sinh ra từ một block."""
         if not tables:
             return
         if content_style is None:

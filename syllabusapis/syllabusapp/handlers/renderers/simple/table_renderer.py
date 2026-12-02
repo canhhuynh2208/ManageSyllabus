@@ -14,11 +14,13 @@ class TableSubRenderer(BaseSubRenderer):
     """Render các tiểu mục dạng bảng (Table) vào tài liệu DOCX."""
 
     def can_render(self, sub_section: dict) -> bool:
+        """Kiểm tra tiểu mục có phải dạng bảng (table) không."""
         if not isinstance(sub_section, dict):
             return False
         return sub_section.get("type") == "table"
 
     def render(self, doc: Document, sub_section: dict, context: dict) -> None:
+        """Render tiêu đề và bảng dữ liệu động theo schema."""
         if not doc or not sub_section:
             return
 
@@ -35,6 +37,7 @@ class TableSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _resolve_schema(sub_section: dict, context: dict) -> dict | None:
+        """Lấy schema bảng từ tiểu mục hoặc ngữ cảnh render."""
         schema = sub_section.get("table_schema")
         if isinstance(schema, dict) and schema.get("columns"):
             return schema
@@ -53,6 +56,7 @@ class TableSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _render_heading(doc: Document, sub_section: dict) -> None:
+        """Thêm đoạn tiêu đề in đậm trước bảng dữ liệu."""
         name = (sub_section.get("name") or "").strip()
         position = sub_section.get("position")
         if not name:
@@ -68,6 +72,7 @@ class TableSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _create_table_element(doc: Document, schema: dict):
+        """Khởi tạo và điền dữ liệu cho bảng theo schema cột."""
         raw_columns = list(schema.get("columns", []))
         first_col_header = schema.get("firstColumnHeader")
         rows = schema.get("rows", [])

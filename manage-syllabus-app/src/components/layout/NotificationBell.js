@@ -11,6 +11,9 @@ const PAGE_SIZE = 10;
 const SCROLL_THRESHOLD_PX = 40;
 const SCROLL_DEBOUNCE_MS = 250;
 
+// [Kỹ thuật: Deduplication với Set - O(n)]
+// Gộp thông báo từ SSE realtime (prepend) và phân trang cuộn xuống (append),
+// dùng Set để loại bỏ bản ghi trùng ID trong O(n) thay vì dùng mảng lồng O(n^2).
 const mergeUniqueNotifications = (existing, incoming, prepend = false) => {
   const ordered = prepend ? [...incoming, ...existing] : [...existing, ...incoming];
   const seen = new Set();
@@ -155,6 +158,10 @@ export const NotificationBell = ({ user }) => {
     return () => es.close();
   }, [user]);
 
+  // [Kỹ thuật: Debounced Infinite Scroll & useRef Concurrency Lock]
+  // Khi cuộn cách đáy <= 40px, dùng setTimeout (250ms) để gom sự kiện onScroll
+  // liên tiếp thành 1 lần gọi API; khóa `isFetchingMoreRef` (useRef cập nhật
+  // đồng bộ, không gây re-render) ngăn gọi trùng trang khi request đang chạy.
   const handleScroll = (e) => {
     if (!hasMore || isFetchingMoreRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
@@ -166,6 +173,10 @@ export const NotificationBell = ({ user }) => {
     }, SCROLL_DEBOUNCE_MS);
   };
 
+  // [Kỹ thuật: Optimistic UI Update & Open Redirect Guard]
+  // Cập nhật ngay trạng thái đã đọc và giảm badge trước khi chờ API phản hồi
+  // để tạo cảm giác mượt; chỉ điều hướng nội bộ khi URL bắt đầu bằng "/" nhằm
+  // chặn lỗ hổng Open Redirect (chuyển hướng sang domain độc hại bên ngoài).
   const handleItemClick = async (item) => {
     if (!item) return;
     if (!item.is_read) {

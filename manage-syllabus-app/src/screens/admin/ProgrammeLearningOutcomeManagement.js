@@ -2,7 +2,7 @@ import {Button, Form, message, Modal, Space, Table} from "antd";
 import {useEffect, useState} from "react";
 import {useNavigate} from "react-router-dom";
 import {authApis, endpoints} from "../../config/Apis";
-import CleanInput from "../../components/CleanInput";
+import CleanInput from "../../components/common/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
 import {
   EditOutlined,

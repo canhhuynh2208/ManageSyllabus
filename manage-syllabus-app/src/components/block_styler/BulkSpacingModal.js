@@ -45,6 +45,9 @@ const updateStyleKey = (prev, key, val) => {
   return next;
 };
 
+// [Kỹ thuật: Pure Validation + Guard Clauses (Early Return)]
+// Tách hàm kiểm tra hợp lệ thành pure function độc lập và thoát sớm ngay khi
+// gặp điều kiện sai, giúp loại bỏ hoàn toàn if-else lồng nhau (nested if).
 const validateBulkInputs = ({
   templateId,
   scope,
@@ -85,6 +88,10 @@ const validateBulkInputs = ({
   return true;
 };
 
+// [Kỹ thuật: Component Composition & Single Responsibility Principle (SRP)]
+// Tách modal lớn thành các sub-component trình bày độc lập (ScopeSelector,
+// StyleColumnCard, QuickSpacingSection) chỉ nhận props và callback, giúp mỗi
+// phần dễ đọc, dễ tái sử dụng và dễ viết unit test riêng lẻ.
 const ScopeSelector = ({ scope, scopeValue, onScopeChange, onValueChange, mainSectionOptions, blockOptions }) => (
   <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-3">
     <div className="text-xs font-semibold text-gray-700 mb-2">1. Phạm vi áp dụng</div>

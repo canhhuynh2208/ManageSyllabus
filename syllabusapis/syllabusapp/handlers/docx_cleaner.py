@@ -72,12 +72,14 @@ class CleanReport:
 
     @property
     def total_stripped(self) -> int:
+        """Tính tổng số thuộc tính thẩm mỹ đã bị xóa."""
         return (
             self.sz_stripped + self.sz_cs_stripped + self.lang_stripped
             + self.spacing_stripped + self.jc_stripped
         )
 
     def summary(self) -> str:
+        """Trả về chuỗi tóm tắt các thuộc tính đã làm sạch."""
         return (
             f"Tổng số thuộc tính đã xóa: {self.total_stripped} | "
             f"sz={self.sz_stripped}, szCs={self.sz_cs_stripped}, "

@@ -1,6 +1,6 @@
 import {BrowserRouter, Outlet, Route, Routes} from "react-router-dom";
-import MyHeader from "./components/MyHeader";
-import MyFooter from "./components/MyFooter";
+import MyHeader from "./components/layout/AppHeader";
+import MyFooter from "./components/layout/AppFooter";
 import {Container} from "react-bootstrap";
 import Home from "./screens/Home/Home";
 import "bootstrap/dist/css/bootstrap.min.css";
@@ -21,7 +21,7 @@ import {authApis, endpoints} from "./config/Apis";
 import FacultyManagement from "./screens/admin/FacultyManagement";
 import AdminRoutes from "./screens/admin/AdminRoutes";
 import SubjectManagement from "./screens/admin/SubjectManagement";
-import MySpinner from "./components/MySpinner";
+import MySpinner from "./components/common/LoadingSpinner";
 import AdminManagement from "./screens/admin/AdminManagement";
 import UserManagement from "./screens/admin/UserManagement";
 import MajorManagement from "./screens/admin/MajorManagement";

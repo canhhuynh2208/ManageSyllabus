@@ -25,6 +25,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
     """Điền kế hoạch giảng dạy vào bảng tương ứng theo nhóm lịch học."""
 
     def can_render(self, sub_section: dict) -> bool:
+        """Kiểm tra tiểu mục có phải kế hoạch giảng dạy không."""
         if not isinstance(sub_section, dict):
             return False
         code = (sub_section.get("code") or "").strip().lower()
@@ -32,6 +33,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _resolve_activity_specs(sub_section: dict, context: dict | None = None) -> list[dict]:
+        """Xác định cấu hình cột hoạt động từ mẫu và ngữ cảnh."""
         block_cfg = sub_section.get("_block_config")
         if not block_cfg and isinstance(context, dict):
             block_cfg = context.get("_schedule_block_config")
@@ -43,6 +45,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
         return build_schedule_activity_specs(raw_activities)
 
     def render(self, doc: Document, sub_section: dict, context: dict) -> None:
+        """Render kế hoạch giảng dạy theo từng nhóm ca học."""
         ref_data = sub_section.get("reference_data")
         if not ref_data or not isinstance(ref_data, list):
             return
@@ -72,6 +75,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
         activity_specs: list[dict],
         expected_cols: int,
     ):
+        """Đảm bảo bảng lịch học có cấu trúc cột khớp cấu hình."""
         if not target_table:
             return cls._create_schedule_table(doc, group_key, activity_specs)
         if len(target_table.columns) >= 7 and len(target_table.columns) != expected_cols:
@@ -82,6 +86,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @classmethod
     def _replace_table_in_place(cls, doc: Document, old_table, activity_specs: list[dict]):
+        """Thay thế bảng cũ bằng bảng mới đúng số cột tại chỗ."""
         total_cols = 5 + 2 * len(activity_specs)
         new_table = doc.add_table(rows=5, cols=total_cols)
         new_table.style = "Table Grid"
@@ -94,6 +99,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _sync_activity_headers(table, activity_specs: list[dict]) -> None:
+        """Đồng bộ nhãn tiêu đề các cột hoạt động dạy học."""
         if len(table.rows) < 2:
             return
         for idx, spec in enumerate(activity_specs):
@@ -104,6 +110,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @classmethod
     def _flatten_items(cls, items: list) -> list:
+        """Trải phẳng dữ liệu buổi học lồng nhau kèm nhóm lịch."""
         flat = []
         for item in items:
             if not isinstance(item, dict):
@@ -124,6 +131,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _group_by_schedule(items: list) -> dict:
+        """Phân nhóm các buổi học theo ca sáng, tối và thực hành."""
         grouped = {"morning": [], "evening": [], "practice": []}
         for item in items:
             g_obj = item.get("schedule_group") or {}
@@ -138,6 +146,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _map_schedule_tables(doc: Document) -> dict:
+        """Ánh xạ các bảng lịch học có sẵn theo tiêu đề phía trên."""
         mapping = {}
         for table in doc.tables:
             prev = table._element.getprevious()
@@ -154,6 +163,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _detect_header_count(table) -> int:
+        """Xác định số dòng tiêu đề dựa trên dòng đánh số (1)."""
         for idx, row in enumerate(table.rows):
             cell_0_text = row.cells[0].text.strip() if row.cells else ""
             if cell_0_text == "(1)" or "(1)" in cell_0_text:
@@ -162,6 +172,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _format_number(val) -> str:
+        """Định dạng số giờ dương thành chuỗi gọn, bỏ giá trị 0."""
         if val is None or val == 0:
             return ""
         try:
@@ -174,6 +185,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _format_clos_text(clos) -> str:
+        """Định dạng danh sách CLO của buổi học thành chuỗi."""
         if not clos:
             return ""
         if isinstance(clos, str):
@@ -189,6 +201,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _format_assessments_text(assessments) -> str:
+        """Định dạng danh sách bài đánh giá của buổi học."""
         if not assessments:
             return ""
         if isinstance(assessments, str):
@@ -205,6 +218,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _format_materials_text(materials) -> str:
+        """Định dạng danh sách học liệu theo ký hiệu [n]."""
         if not materials:
             return ""
         if isinstance(materials, str):
@@ -225,6 +239,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
         activity_target,
         fallback_category: str = "",
     ) -> tuple[str, float]:
+        """Trích xuất nội dung và số giờ cho một loại hoạt động."""
         return extract_session_activity(item, activity_target, fallback_category)
 
     @classmethod
@@ -234,6 +249,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
         item: dict,
         activity_specs: list[dict] | None = None,
     ) -> list[float]:
+        """Điền dữ liệu một buổi học vào dòng và trả về số giờ."""
         specs = activity_specs or build_schedule_activity_specs()
         expected_cols = 5 + 2 * len(specs)
         if len(row.cells) > 0:
@@ -260,6 +276,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _resolve_session_col_alignment(col_idx: int, act_count: int):
+        """Xác định kiểu căn lề ngang cho từng cột dữ liệu."""
         if col_idx in {0, 2}:
             return WD_ALIGN_PARAGRAPH.CENTER
         if col_idx == 1:
@@ -272,6 +289,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @classmethod
     def _align_session_cells(cls, row, act_count: int = 3) -> None:
+        """Căn lề và đặt cỡ chữ cho các ô trong dòng buổi học."""
         for ci, cell in enumerate(row.cells):
             cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
             align = cls._resolve_session_col_alignment(ci, act_count)
@@ -287,6 +305,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
         items: list,
         activity_specs: list[dict] | None = None,
     ) -> None:
+        """Điền toàn bộ buổi học vào bảng và cập nhật tổng giờ."""
         if not items:
             return
         specs = activity_specs or build_schedule_activity_specs()
@@ -310,6 +329,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _detach_total_row(table, header_count: int):
+        """Tách tạm dòng tổng cộng ở cuối bảng để chèn lại sau."""
         if len(table.rows) <= header_count:
             return None
         last_cell = table.rows[-1].cells[0].text.strip().lower()
@@ -321,6 +341,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @classmethod
     def _update_total_row(cls, row, totals: list[float]) -> None:
+        """Cập nhật tổng số giờ và định dạng in đậm dòng tổng."""
         for idx, total_val in enumerate(totals):
             col_idx = 4 + 2 * idx
             if col_idx < len(row.cells) and total_val > 0:
@@ -340,6 +361,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
         group_key: str,
         activity_specs: list[dict] | None = None,
     ):
+        """Tạo mới tiêu đề và bảng kế hoạch giảng dạy cho nhóm."""
         specs = activity_specs or build_schedule_activity_specs()
         titles = {
             "morning": "Lớp buổi sáng",
@@ -359,6 +381,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @classmethod
     def _setup_initial_total_row(cls, table, act_count: int = 3) -> None:
+        """Khởi tạo dòng tổng cộng mặc định ở cuối bảng mới."""
         row_idx = 4
         table.cell(row_idx, 0).merge(table.cell(row_idx, 2))
         table.cell(row_idx, 0).text = "Tổng cộng/Total"
@@ -376,6 +399,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @classmethod
     def _setup_header_rows(cls, table, activity_specs: list[dict] | None = None) -> None:
+        """Thiết lập gộp ô, văn bản và kiểu cho 4 dòng tiêu đề."""
         specs = activity_specs or build_schedule_activity_specs()
         cls._merge_header_cells(table, len(specs))
         cls._set_header_texts(table, specs)
@@ -383,6 +407,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _merge_header_cells(table, act_count: int = 3) -> None:
+        """Gộp các ô tiêu đề 4 tầng theo số lượng hoạt động."""
         assess_col = 3 + 2 * act_count
         mat_col = 4 + 2 * act_count
         table.cell(0, 0).merge(table.cell(2, 0))
@@ -397,6 +422,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _set_header_texts(table, activity_specs: list[dict]) -> None:
+        """Điền nhãn tiêu đề và số thứ tự cột cho phần đầu bảng."""
         act_count = len(activity_specs)
         assess_col = 3 + 2 * act_count
         mat_col = 4 + 2 * act_count
@@ -421,6 +447,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _style_header_cells(table) -> None:
+        """Định dạng phông chữ, căn lề và lặp tiêu đề đầu trang."""
         w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         for r in range(4):
             trPr = table.rows[r]._tr.get_or_add_trPr()
@@ -439,6 +466,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
 
     @staticmethod
     def _build_col_twips(activity_specs: list[dict]) -> list[int]:
+        """Tính danh sách độ rộng thô (twips) cho các cột bảng."""
         twips = [850, 2600, 900]
         for spec in activity_specs:
             act_w = 2000 if spec.get("category") == "offline" else 1800
@@ -453,6 +481,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
         activity_specs: list[dict] | None = None,
         max_total_dxa: int = 14540,
     ) -> None:
+        """Co giãn và áp dụng độ rộng cột gọn cho bảng lịch học."""
         specs = activity_specs or build_schedule_activity_specs()
         expected_cols = 5 + 2 * len(specs)
         if not getattr(table, "columns", None) or len(table.columns) != expected_cols:

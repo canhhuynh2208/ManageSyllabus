@@ -45,6 +45,10 @@ class NotifyService:
             payload['label_overrides'] = label_overrides
         return payload
 
+    # [Kỹ thuật: Dual-Write (MySQL bulk_create + Redis Pub/Sub Fail-Safe)]
+    # Ghi hàng loạt vào DB chỉ bằng 1 câu SQL (bulk_create) để tránh N+1 insert,
+    # sau đó mới đẩy realtime qua Redis trong try/except để lỗi Redis không làm
+    # mất lịch sử thông báo đã lưu.
     @classmethod
     def notify_users(cls, items: list[dict]) -> list:
         """Lưu hàng loạt Notification vào DB và đẩy realtime qua Redis kênh user_notify:<id>."""
@@ -94,6 +98,9 @@ class NotifyService:
             return []
         from syllabuses.models import Syllabus
 
+        # [Kỹ thuật: Tối ưu ORM (select_related + only + Set Deduplication)]
+        # select_related() JOIN 1 lần để tránh lỗi N+1 query; only() chỉ lấy
+        # đúng 3 cột cần thiết; seen_pairs (Set) khử trùng lặp trong O(1).
         syllabuses = (
             Syllabus.objects.filter(template=template)
             .select_related('lecturer__user')
@@ -115,6 +122,7 @@ class NotifyService:
 
     @classmethod
     def _publish_user_notification(cls, notif) -> None:
+        """Đẩy thông báo cá nhân của người dùng lên kênh Redis tương ứng."""
         payload = {
             'action': 'user_notification',
             'notification': {
@@ -129,6 +137,7 @@ class NotifyService:
 
     @staticmethod
     def _publish_safe(channel: str, payload: dict) -> None:
+        """Publish payload JSON lên Redis và bỏ qua lỗi kết nối nếu có."""
         try:
             _redis_client.publish(channel, json.dumps(payload))
         except Exception:

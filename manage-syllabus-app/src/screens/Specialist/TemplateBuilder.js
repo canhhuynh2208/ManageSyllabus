@@ -15,10 +15,10 @@ import TemplateStyleService from "../../services/templateStyleService";
 import BlockService from "../../services/blockService";
 import CustomColumnService from "../../services/customColumnService";
 
-import BlockFormatDrawer from "../../components/BlockFormatDrawer";
-import MainSectionFormatDrawer from "../../components/MainSectionFormatDrawer";
-import HeaderFooterEditor from "../../components/HeaderFooterEditor";
-import BulkSpacingModal from "../../components/BulkSpacingModal";
+import BlockFormatDrawer from "../../components/block_styler/BlockFormatDrawer";
+import MainSectionFormatDrawer from "../../components/block_styler/MainSectionFormatDrawer";
+import HeaderFooterEditor from "../../components/header_footer/HeaderFooterEditor";
+import BulkSpacingModal from "../../components/block_styler/BulkSpacingModal";
 
 import DocxPreviewModal from "./template_builder/DocxPreviewModal";
 import AddMainSectionModal from "./template_builder/AddMainSectionModal";
@@ -41,6 +41,10 @@ const normalizeSubForSnapshot = (sub) => ({
   attribute_group_id: sub?.attribute_group_id ?? null,
 });
 
+// [Kỹ thuật: Snapshot Dirty-State Tracking với useMemo]
+// Chuẩn hóa state biểu mẫu thành chuỗi JSON xác định (snapshot) để so sánh
+// với bản đã lưu (savedSnapshot). Kết hợp useMemo giúp chỉ tính lại khi
+// templateMeta hoặc sections thay đổi, tránh gửi request PUT thừa lên server.
 const buildTemplateSnapshot = (meta, sectionList) =>
   JSON.stringify({
     name: meta?.name || "",

@@ -10,7 +10,7 @@ import Apis, {
   CLIENT_SECRET,
 } from "../../config/Apis";
 import {MyUserContext} from "../../config/contexts/MyContext";
-import CleanInput from "../../components/CleanInput";
+import CleanInput from "../../components/common/CleanInput";
 import {cleanWhitespace} from "../../utils/stringUtils";
 
 const {Title, Text} = Typography;

@@ -8,6 +8,7 @@ from django.dispatch import receiver
 from django.utils import timezone
 
 def template_upload_path(instance, filename):
+    """Trả về đường dẫn lưu file mẫu DOCX gốc."""
     return os.path.join('templates', 'docx', filename)
 
 def template_clean_upload_path(instance, filename):
@@ -60,6 +61,7 @@ class Lecturer(models.Model):
 
     @property
     def is_leader(self):
+        """Kiểm tra giảng viên có phải trưởng khoa hoặc phó trưởng khoa."""
         return self.faculty_role in [self.FacultyRole.DEAN, self.FacultyRole.VICE_DEAN]
 
 class Major(BaseModel):
@@ -79,6 +81,7 @@ class Credit(models.Model):
     hour_self_study = models.IntegerField()
 
     def get_total_credit(self):
+        """Tính tổng số tín chỉ lý thuyết và thực hành."""
         return self.number_theory + self.number_practice
 
     def __str__(self):
@@ -163,14 +166,17 @@ class TemplateSyllabus(BaseModel):
         return f"{self.name} ({self.version})"
 
     def save(self, *args, **kwargs):
+        """Lưu bản ghi biểu mẫu đề cương vào cơ sở dữ liệu."""
         super().save(*args, **kwargs)
 
     @property
     def is_published(self) -> bool:
+        """Kiểm tra biểu mẫu đã được kích hoạt hoặc xuất bản layout chưa."""
         return bool(self.is_active or self.layout_published_at)
 
     @property
     def status(self) -> str:
+        """Trả về trạng thái hiển thị của biểu mẫu (Published hoặc Draft)."""
         return "Published" if self.is_published else "Draft"
 
 
@@ -381,6 +387,7 @@ class Syllabus(BaseModel):
 
     @property
     def is_approved(self) -> bool:
+        """Kiểm tra đề cương đã được phê duyệt và có người duyệt."""
         return bool(self.status in [self.Status.APPROVED, 'Approved'] and self.approved_by_id)
 
 
@@ -486,6 +493,7 @@ class TeachingSession(models.Model):
 
     @property
     def session_activities(self):
+        """Trả về danh sách hoạt động dạy học của buổi học."""
         return self.activities.all()
 
 class TeachingSessionActivity(models.Model):
@@ -567,6 +575,10 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ['-created_at', '-id']
+        # [Kỹ thuật: Composite Database Index]
+        # Đánh chỉ mục ghép theo thứ tự (recipient, is_read, -created_at) giúp
+        # MySQL tăng tốc cả truy vấn đếm chưa đọc lẫn phân trang mới nhất theo
+        # từng user mà không phải quét toàn bảng (Full Table Scan).
         indexes = [
             models.Index(fields=['recipient', 'is_read', '-created_at']),
         ]
@@ -576,6 +588,7 @@ class Notification(models.Model):
 
 @receiver(post_delete, sender=CourseObjective)
 def reorder_objectives_on_delete(sender, instance, **kwargs):
+    """Đánh lại thứ tự các mục tiêu môn học còn lại sau khi xóa."""
     remaining_objectives = CourseObjective.objects.filter(syllabus=instance.syllabus).order_by('position')
     for index, obj in enumerate(remaining_objectives, start=1):
         if obj.position != index:
@@ -584,6 +597,7 @@ def reorder_objectives_on_delete(sender, instance, **kwargs):
 
 @receiver(post_delete, sender=CourseLearningOutcome)
 def reorder_clos_on_delete(sender, instance, **kwargs):
+    """Đánh lại thứ tự các CLO còn lại sau khi xóa."""
     remaining_clos = CourseLearningOutcome.objects.filter(course_objective=instance.course_objective).order_by(
         'position')
     for index, obj in enumerate(remaining_clos, start=1):

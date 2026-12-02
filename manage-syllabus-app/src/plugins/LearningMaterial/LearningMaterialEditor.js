@@ -3,7 +3,7 @@ import {AutoComplete, Button, message} from "antd";
 import {PlusOutlined, BookOutlined, CloseOutlined} from "@ant-design/icons";
 import {authApis, endpoints} from "../../config/Apis";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
-import MySpinner from "../../components/MySpinner";
+import MySpinner from "../../components/common/LoadingSpinner";
 
 const EMPTY_ARRAY = [];
 

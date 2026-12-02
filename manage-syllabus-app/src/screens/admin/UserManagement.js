@@ -27,7 +27,7 @@ import {
 } from "@ant-design/icons";
 import {UserService} from "../../services/UserService";
 import {MyUserContext} from "../../config/contexts/MyContext";
-import CleanInput from "../../components/CleanInput";
+import CleanInput from "../../components/common/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
 import {endpoints} from "../../config/Apis";
 import LazySelect from "../../components/common/LazySelect";

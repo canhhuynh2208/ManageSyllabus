@@ -30,6 +30,7 @@ class HeaderFooterRenderer:
     """Renderer tạo khối Header và Footer trong body file DOCX chuẩn mẫu HCMOU."""
 
     def render_header(self, doc: Document, config: dict | None = None) -> None:
+        """Render toàn bộ phần đầu trang gồm logo, phụ lục, tiêu ngữ và tiêu đề."""
         cfg = (
             config.get("header")
             if isinstance(config, dict) and "header" in config
@@ -42,6 +43,7 @@ class HeaderFooterRenderer:
         self._render_title_lines(doc, cfg)
 
     def render_footer(self, doc: Document, config: dict | None = None, syllabus=None) -> None:
+        """Render dòng ngày ban hành và bảng chữ ký ở cuối nội dung tài liệu."""
         cfg = (
             config.get("footer")
             if isinstance(config, dict) and "footer" in config
@@ -50,8 +52,13 @@ class HeaderFooterRenderer:
         self._render_date_line(doc, cfg, syllabus=syllabus)
         self._render_signature_table(doc, cfg, syllabus=syllabus)
 
+    # [Kỹ thuật: Thao tác trực tiếp OOXML (Word Dynamic Field)]
+    # python-docx không có API sẵn cho số trang động (PAGE/NUMPAGES), nên ta
+    # tạo trực tiếp chuỗi 5 run XML chuẩn OOXML (begin -> instrText -> separate
+    # -> giá trị tạm -> end) bằng OxmlElement và qn() để Word tự tính số trang.
     @staticmethod
     def _append_word_field(paragraph, field_name: str, placeholder: str = "1") -> None:
+        """Chèn trường động Word (như PAGE, NUMPAGES) vào cuối đoạn văn."""
         run_begin = paragraph.add_run()
         run_begin.font.name = "Times New Roman"
         run_begin.font.size = Pt(11)
@@ -82,6 +89,7 @@ class HeaderFooterRenderer:
     def _populate_page_number_footer(
         self, footer, page_num: int = 1, total_pages: int = 1
     ) -> None:
+        """Xóa footer cũ và chèn số trang dạng Trang X / Y vào footer."""
         footer.is_linked_to_previous = False
         el = footer._element
         for child in list(el):
@@ -116,6 +124,7 @@ class HeaderFooterRenderer:
 
     @staticmethod
     def _apply_run_color(run, color: str | None) -> None:
+        """Thiết lập hoặc xóa màu chữ hex cho một run văn bản."""
         rPr = run._element.get_or_add_rPr()
         color_el = rPr.find(qn("w:color"))
         if not color or str(color).upper() in ("AUTO", "NONE"):
@@ -164,6 +173,7 @@ class HeaderFooterRenderer:
 
     @staticmethod
     def _resolve_logo_path(logo_url: str) -> str | None:
+        """Chuyển đổi đường dẫn logo sang đường dẫn tệp tuyệt đối nếu tồn tại."""
         if not logo_url:
             return None
         if os.path.isabs(logo_url) and os.path.exists(logo_url):
@@ -183,6 +193,7 @@ class HeaderFooterRenderer:
 
     @staticmethod
     def _render_logo(doc: Document, header_config: dict) -> None:
+        """Chèn hình ảnh logo vào đầu tài liệu theo kích thước và căn lề."""
         logo_url = header_config.get("logo_url")
         if not logo_url:
             return
@@ -203,6 +214,7 @@ class HeaderFooterRenderer:
         run.add_picture(abs_path, width=Pt(float(logo_width_pt)))
 
     def _render_appendix_box(self, doc: Document, config: dict) -> None:
+        """Tạo bảng 2 cột chứa khung phụ lục có viền ở góc trên bên phải."""
         tbl = doc.add_table(rows=1, cols=2)
         tbl.alignment = WD_TABLE_ALIGNMENT.RIGHT
         tbl.autofit = False
@@ -246,6 +258,7 @@ class HeaderFooterRenderer:
         self._apply_line_style(p, appendix_style, default_style)
 
     def _get_appendix_text(self, config: dict) -> str:
+        """Lấy nội dung chữ phụ lục từ cấu hình hoặc giá trị mặc định."""
         if config.get("appendix_text"):
             return config["appendix_text"]
         for sec in config.get("sections", []):
@@ -256,6 +269,7 @@ class HeaderFooterRenderer:
         return "Phụ lục 7-Appendix 7"
 
     def _render_main_header_lines(self, doc: Document, config: dict) -> None:
+        """Render các dòng tiêu ngữ quốc hiệu và tên trường ở đầu trang."""
         lines = self._get_main_lines_from_config(config)
         if not lines:
             lines = [
@@ -279,6 +293,7 @@ class HeaderFooterRenderer:
             self._apply_line_style(p, item.get("style"), default_style)
 
     def _get_main_lines_from_config(self, config: dict) -> list[dict]:
+        """Trích xuất danh sách dòng tiêu ngữ chính từ các cấu trúc cấu hình."""
         direct_lines = config.get("main_lines") or config.get("lines")
         if isinstance(direct_lines, list) and direct_lines:
             result = []
@@ -309,6 +324,7 @@ class HeaderFooterRenderer:
         return self._extract_legacy_lines(config)
 
     def _extract_lines_from_sections(self, config: dict) -> list[dict]:
+        """Trích xuất các dòng tiêu ngữ thuộc nhóm main trong sections."""
         result = []
         for sec in config.get("sections", []):
             if sec.get("type") != "main":
@@ -321,6 +337,7 @@ class HeaderFooterRenderer:
         return result
 
     def _extract_legacy_lines(self, config: dict) -> list[dict]:
+        """Trích xuất dòng tiêu ngữ line1 và line2 theo cấu hình cũ."""
         line1 = config.get("line1")
         line2 = config.get("line2")
         res = []
@@ -331,6 +348,7 @@ class HeaderFooterRenderer:
         return res
 
     def _render_divider_line(self, doc: Document) -> None:
+        """Render đường kẻ ngang phân tách giữa tiêu ngữ và tiêu đề chính."""
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.space_before = Pt(0)
@@ -341,6 +359,7 @@ class HeaderFooterRenderer:
         run.bold = True
 
     def _render_title_lines(self, doc: Document, config: dict) -> None:
+        """Render các dòng tiêu đề chính của đề cương môn học."""
         title_cfg = config.get("title_lines")
         lines = []
         if isinstance(title_cfg, list) and title_cfg:
@@ -389,6 +408,7 @@ class HeaderFooterRenderer:
             self._apply_line_style(p, item.get("style"), default_style)
 
     def _render_date_line(self, doc: Document, config: dict, syllabus=None) -> None:
+        """Render dòng địa danh và ngày tháng ban hành căn phải cuối tài liệu."""
         date_cfg = config.get("date_line") or config.get("date_location")
         raw_text, style = "", {}
         if isinstance(date_cfg, dict):
@@ -411,6 +431,7 @@ class HeaderFooterRenderer:
         self._apply_line_style(p, style, default_style)
 
     def _format_date_text(self, raw_text: str, syllabus) -> str:
+        """Thay thế các thẻ ngày tháng hoặc ngày phê duyệt vào chuỗi mẫu."""
         d = getattr(syllabus, "approved_date", None) if syllabus else None
         if not d and syllabus and getattr(syllabus, "created_date", None):
             d = syllabus.created_date
@@ -449,6 +470,7 @@ class HeaderFooterRenderer:
         return raw_text
 
     def _render_signature_table(self, doc: Document, config: dict, syllabus=None) -> None:
+        """Tạo bảng chữ ký nhiều cột và điền thông tin cho từng vai trò."""
         sig_cfg = config.get("signature_table", {})
         columns = (
             sig_cfg.get("columns", []) if isinstance(sig_cfg, dict) else []
@@ -470,6 +492,7 @@ class HeaderFooterRenderer:
 
     @staticmethod
     def _get_user_display_name(user) -> str:
+        """Trả về họ tên đầy đủ hoặc username hiển thị của người dùng."""
         if not user:
             return ""
         last = (getattr(user, "last_name", "") or "").strip()
@@ -478,6 +501,7 @@ class HeaderFooterRenderer:
         return full or (getattr(user, "username", "") or "").strip()
 
     def _get_signature_cell_info(self, index: int, col_data: dict, syllabus) -> dict:
+        """Xác định thông tin chức danh, tên và chữ ký theo vai trò của cột."""
         role_key = (col_data.get("role_key") or "").lower().strip()
         if role_key == "faculty_dean" or (not role_key and index == 0):
             return self._get_faculty_leader_sig_info(col_data, syllabus)
@@ -490,6 +514,7 @@ class HeaderFooterRenderer:
         return self._get_lecturer_sig_info(col_data, syllabus)
 
     def _get_faculty_leader_sig_info(self, col_data: dict, syllabus) -> dict:
+        """Lấy thông tin chức danh, họ tên và chữ ký của lãnh đạo khoa."""
         fac_name = getattr(syllabus.faculty, "name", "Công nghệ Thông tin") if syllabus and syllabus.faculty else "Công nghệ Thông tin"
         clean_fac = fac_name[5:].strip() if fac_name.lower().startswith("khoa ") else fac_name.strip()
 
@@ -519,6 +544,7 @@ class HeaderFooterRenderer:
         }
 
     def _get_lecturer_sig_info(self, col_data: dict, syllabus) -> dict:
+        """Lấy thông tin chức danh, họ tên và chữ ký của giảng viên biên soạn."""
         lecturer = getattr(syllabus, "lecturer", None) if syllabus else None
         user = getattr(lecturer, "user", None) if lecturer else None
         user_name = self._get_user_display_name(user)
@@ -535,6 +561,7 @@ class HeaderFooterRenderer:
         }
 
     def _get_head_of_dept_sig_info(self, col_data: dict, syllabus) -> dict:
+        """Lấy thông tin chức danh, họ tên và chữ ký của trưởng bộ môn."""
         leader = self._resolve_head_of_dept(syllabus)
         user = getattr(leader, "user", None)
         user_name = self._get_user_display_name(user)
@@ -550,6 +577,7 @@ class HeaderFooterRenderer:
         }
 
     def _get_custom_sig_info(self, col_data: dict) -> dict:
+        """Trích xuất thông tin chức danh và tên từ cột chữ ký tùy chỉnh."""
         t_lines = col_data.get("title_lines") or []
         t1 = t_lines[0].get("text") if len(t_lines) > 0 else "CHỨC DANH"
         t2 = t_lines[1].get("text") if len(t_lines) > 1 else ""
@@ -563,6 +591,7 @@ class HeaderFooterRenderer:
         }
 
     def _resolve_faculty_leader(self, syllabus):
+        """Tìm hồ sơ lãnh đạo khoa phê duyệt hoặc trưởng/phó khoa của đề cương."""
         if not syllabus:
             return None
         if syllabus.approved_by and hasattr(syllabus.approved_by, "lecturer_profile"):
@@ -576,6 +605,7 @@ class HeaderFooterRenderer:
         ).first()
 
     def _resolve_head_of_dept(self, syllabus):
+        """Tìm hồ sơ trưởng bộ môn thuộc khoa của đề cương."""
         if not syllabus or not syllabus.faculty:
             return None
         from syllabuses.models import Lecturer
@@ -585,6 +615,7 @@ class HeaderFooterRenderer:
         ).first()
 
     def _get_sig_img_path(self, lecturer, check_approved: bool, syllabus=None, role: str = None) -> str | None:
+        """Tìm đường dẫn ảnh chữ ký từ snapshot đã ký hoặc hồ sơ giảng viên."""
         if check_approved and syllabus and not syllabus.is_approved:
             return None
 
@@ -624,6 +655,7 @@ class HeaderFooterRenderer:
         sig_img_path: str | None = None,
         has_syllabus: bool = False,
     ) -> None:
+        """Điền viền nét đứt, chức danh, ghi chú, ảnh chữ ký và tên vào ô."""
         dashed_border = (
             f'<w:tcBorders {nsdecls("w")}>'
             f'<w:top w:val="dashed" w:sz="4" w:space="0" w:color="AAAAAA"/>'
@@ -687,6 +719,7 @@ class HeaderFooterRenderer:
     def _extract_titles_with_styles(
         self, col_data: dict, def1: str, def2: str, override_text: bool = False
     ) -> tuple[tuple[str, dict], tuple[str, dict]]:
+        """Tách hai dòng chức danh kèm style từ cấu hình cột chữ ký."""
         title_lines = col_data.get("title_lines", [])
         t1, s1 = def1, {}
         t2, s2 = def2, {}

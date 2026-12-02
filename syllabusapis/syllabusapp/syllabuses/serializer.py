@@ -24,6 +24,7 @@ class FacultySerializer(serializers.ModelSerializer):
         }
 
     def validate_name(self, value):
+        """Kiểm tra tên khoa không trống và không bị trùng."""
         cleaned = (value or '').strip()
         if not cleaned:
             raise serializers.ValidationError("Tên khoa không được để trống.")
@@ -45,6 +46,7 @@ class LecturerSerializer(serializers.ModelSerializer):
         fields = ['id', 'room', 'faculty', 'faculty_role', 'signature_image', 'is_leader']
 
     def get_signature_image(self, obj):
+        """Trả về URL đầy đủ ảnh chữ ký của giảng viên."""
         if not obj or not obj.signature_image:
             return None
         request = self.context.get('request')
@@ -67,6 +69,7 @@ class LecturerBasicSerializer(serializers.ModelSerializer):
         fields = ['id', 'first_name', 'last_name', 'room', 'faculty_name', 'has_signature']
 
     def get_has_signature(self, obj):
+        """Kiểm tra giảng viên đã có ảnh chữ ký hay chưa."""
         return bool(getattr(obj, 'signature_image', None))
 
 class SyllabusSignatureSerializer(serializers.ModelSerializer):
@@ -80,6 +83,7 @@ class SyllabusSignatureSerializer(serializers.ModelSerializer):
         ]
 
     def get_signature_image(self, obj):
+        """Trả về URL đầy đủ ảnh chữ ký trên đề cương."""
         if not obj or not obj.signature_image:
             return None
         request = self.context.get('request')
@@ -101,17 +105,20 @@ class UserSerializer(serializers.ModelSerializer):
         }
 
     def validate_password(self, value):
+        """Xác thực độ mạnh mật khẩu theo quy tắc Django."""
         from django.contrib.auth.password_validation import validate_password
         validate_password(value)
         return value
 
     def validate_username(self, value):
+        """Kiểm tra định dạng tên đăng nhập hợp lệ."""
         import re
         if not re.match(r'^[a-zA-Z0-9_]{3,30}$', value):
             raise serializers.ValidationError("Tên đăng nhập chỉ được chứa chữ cái, chữ số và dấu gạch dưới (3-30 ký tự).")
         return value
 
     def validate_email(self, value):
+        """Chuẩn hóa và kiểm tra email không bị trùng lặp."""
         if not value:
             return value
         clean_email = value.strip().lower()
@@ -123,12 +130,14 @@ class UserSerializer(serializers.ModelSerializer):
         return clean_email
 
     def to_representation(self, instance):
+        """Chuyển đổi dữ liệu người dùng và bổ sung URL ảnh đại diện."""
         data = super().to_representation(instance)
         if instance.avatar:
             data['avatar'] = instance.avatar.url
         return data
 
     def create(self, validated_data):
+        """Tạo tài khoản người dùng mới kèm hồ sơ giảng viên mặc định."""
         with transaction.atomic():
             user = User(**validated_data)
             user.set_password(validated_data['password'])
@@ -163,6 +172,7 @@ class UserDetailSerializer(UserSerializer):
         ]
 
     def validate(self, attrs):
+        """Kiểm tra quyền đổi vai trò và ràng buộc khoa cho lãnh đạo."""
         request = self.context.get('request')
         user_role = attrs.get('user_role')
         if user_role and request and request.user:
@@ -181,6 +191,7 @@ class UserDetailSerializer(UserSerializer):
         return attrs
 
     def update(self, instance, validated_data):
+        """Cập nhật thông tin người dùng và hồ sơ giảng viên liên quan."""
         has_room = 'room' in validated_data
         has_faculty = 'faculty' in validated_data
         has_faculty_role = 'faculty_role' in validated_data
@@ -218,6 +229,7 @@ class SubjectSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'code', 'credit']
 
     def validate(self, attrs):
+        """Kiểm tra mã môn học và tổng số tín chỉ hợp lệ."""
         code = attrs.get('code')
         if code:
             import re
@@ -233,6 +245,7 @@ class SubjectSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        """Tạo môn học mới kèm bản ghi tín chỉ tương ứng."""
         credit_data = validated_data.pop('credit')
         credit_instance = Credit.objects.create(**credit_data)
 
@@ -240,6 +253,7 @@ class SubjectSerializer(serializers.ModelSerializer):
         return subject
 
     def update(self, instance, validated_data):
+        """Cập nhật thông tin môn học và tín chỉ liên kết."""
         credit_data = validated_data.pop('credit', None)
 
         instance.code = validated_data.get('code', instance.code)
@@ -256,6 +270,7 @@ class SubjectSerializer(serializers.ModelSerializer):
         return instance
 
     def delete(self, instance, validated_data):
+        """Placeholder xử lý xóa môn học (không thực thi)."""
         pass
 
 class TrainingProgramBasicSerializer(serializers.ModelSerializer):
@@ -301,12 +316,14 @@ class SyllabusSerializer(serializers.ModelSerializer):
         ]
 
     def get_approved_by_name(self, obj):
+        """Trả về họ tên hoặc username người phê duyệt đề cương."""
         if not obj or not obj.approved_by:
             return ""
         name = f"{obj.approved_by.last_name} {obj.approved_by.first_name}".strip()
         return name if name else obj.approved_by.username
 
     def validate(self, attrs):
+        """Kiểm tra môn học chưa có đề cương trùng trong cùng CTĐT."""
         subject = attrs.get('subject')
         tp = attrs.get('training_program_obj')
         if subject and tp and not self.instance:
@@ -318,6 +335,7 @@ class SyllabusSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        """Tạo đề cương mới từ biểu mẫu và gửi thông báo cho giảng viên."""
         training_program = validated_data.pop('training_program_obj', None)
 
         syllabus = Syllabus.objects.create(status="Draft", **validated_data)
@@ -396,6 +414,7 @@ class ReferenceSubSectionSerializer(BaseSubSectionSerializer):
         fields = BaseSubSectionSerializer.Meta.fields + ['reference_data']
 
     def get_reference_data(self, obj):
+        """Lấy dữ liệu tham chiếu đã serialize theo mã của mục con."""
         syllabus = obj.main_section.syllabus
         code = obj.code
 
@@ -448,12 +467,14 @@ class TableSubSectionSerializer(serializers.ModelSerializer):
         fields = BaseSubSectionSerializer.Meta.fields + ['table_schema']
 
     def get_table_schema(self, obj):
+        """Trả về schema bảng của đề cương hoặc fallback từ biểu mẫu."""
         data = copy.deepcopy(obj.data) if isinstance(obj.data, dict) else {}
         if data.get('rows'):
             return data
         return self._fallback_template_schema(obj, data)
 
     def _fallback_template_schema(self, obj, data):
+        """Bổ sung cột, dòng và tiêu đề cột đầu từ bảng biểu mẫu gốc."""
         template = getattr(getattr(obj.main_section, 'syllabus', None), 'template', None)
         if not template:
             return data
@@ -478,6 +499,7 @@ class SubSectionSerializer(BaseSubSectionSerializer):
         fields = ['id', 'name', 'position', 'type', 'code', 'requires_update']
 
     def to_representation(self, instance):
+        """Chọn serializer con phù hợp theo loại của mục con."""
         strategy_map = {
             'text': (TextSubSectionSerializer, 'textsubsection'),
             'selection': (SelectionSubSectionSerializer, 'selectionsubsection'),
@@ -529,17 +551,20 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
         ]
 
     def get_lecturer_name(self, obj):
+        """Trả về họ tên đầy đủ của giảng viên biên soạn."""
         if not obj.lecturer or not obj.lecturer.user:
             return "N/A"
         return f"{obj.lecturer.user.last_name} {obj.lecturer.user.first_name}"
 
     def get_approved_by_name(self, obj):
+        """Trả về họ tên hoặc username người phê duyệt đề cương."""
         if not obj or not obj.approved_by:
             return ""
         name = f"{obj.approved_by.last_name} {obj.approved_by.first_name}".strip()
         return name if name else obj.approved_by.username
 
     def get_label_overrides(self, obj):
+        """Lấy cấu hình nhãn tùy chỉnh từ block_layout của biểu mẫu."""
         if not obj or not getattr(obj, 'template', None):
             return {}
         block_layout = getattr(obj.template, 'block_layout', None)
@@ -548,11 +573,13 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
         return block_layout.get('label_overrides', {})
 
     def get_teaching_activity_types(self, obj):
+        """Lấy danh sách loại hoạt động giảng dạy từ biểu mẫu."""
         template = getattr(obj, 'template', None)
         from handlers.activity_utils import resolve_template_schedule_activities
         return resolve_template_schedule_activities(template=template)
 
     def update(self, instance, validated_data):
+        """Cập nhật đề cương, kiểm tra revision và đồng bộ các mục con."""
         client_revision = self.initial_data.get('revision')
 
         if client_revision is not None and int(client_revision) != instance.revision:
@@ -590,6 +617,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
         return instance
 
     def _update_credit(self, instance, ref_data):
+        """Cập nhật số tín chỉ lý thuyết, thực hành và giờ tự học."""
         id_credit = ref_data.get('id')
         if id_credit:
             Credit.objects.filter(id=id_credit).update(
@@ -599,6 +627,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
             )
 
     def _update_requirement_subjects(self, instance, ref_data):
+        """Kiểm tra trùng lặp và đồng bộ danh sách môn học điều kiện."""
         main_subject = instance.subject
         if not main_subject:
             return
@@ -652,6 +681,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
             )
 
     def _update_objective_outcomes(self, instance, ref_data):
+        """Đồng bộ danh sách mục tiêu môn học và liên kết PLO."""
         syllabus = instance
         if not syllabus:
             return
@@ -690,6 +720,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
             co_obj.programme_learning_outcomes.set(plo_ids)
 
     def _update_course_learning_outcomes(self, instance, ref_data):
+        """Đồng bộ các CLO theo mục tiêu và mức độ liên kết PLO."""
         from syllabuses.models import CloPloAssociation, ProgrammeLearningOutcome
 
         for co_item in ref_data:
@@ -781,6 +812,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
                     )
 
     def _update_learning_material(self, instance, ref_data):
+        """Kiểm tra trùng lặp và đồng bộ danh sách tài liệu học tập."""
         seen_identifiers = set()
         duplicate_names = set()
 
@@ -847,6 +879,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
         ).delete()
 
     def _update_assessment(self, instance, ref_data):
+        """Kiểm tra tổng trọng số 100% và đồng bộ phương pháp đánh giá."""
         total_weight = 0
         has_method = False
 
@@ -912,6 +945,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _find_duplicate_sessions_in_group(sessions):
+        """Tìm danh sách số buổi học bị trùng lặp trong một nhóm."""
         seen = set()
         duplicates = set()
         for session_item in (sessions or []):
@@ -930,6 +964,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
 
     @classmethod
     def _validate_schedule_groups(cls, ref_data):
+        """Kiểm tra không có số buổi trùng lặp trong từng nhóm lịch dạy."""
         for idx, group_data in enumerate(ref_data or []):
             duplicates = cls._find_duplicate_sessions_in_group(
                 group_data.get('teaching_sessions', [])
@@ -948,6 +983,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _validate_session_content_not_blank(session_id, content, session_no):
+        """Kiểm tra nội dung giảng dạy của buổi học không bị để trống."""
         is_new_blank = not session_id and (not content or not str(content).strip())
         is_existing_blank = bool(session_id and content is not None and not str(content).strip())
         if is_new_blank or is_existing_blank:
@@ -956,6 +992,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
             })
 
     def _upsert_single_teaching_session(self, instance, schedule_group_id, session_item):
+        """Tạo mới hoặc cập nhật một buổi học cùng các liên kết đi kèm."""
         session_id = session_item.get('id')
         content = session_item.get('content')
         session_no = session_item.get('session_no', 1)
@@ -986,6 +1023,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
         return session.id
 
     def _update_teaching_schedule(self, instance, ref_data):
+        """Xác thực và đồng bộ toàn bộ kế hoạch giảng dạy của đề cương."""
         self._validate_schedule_groups(ref_data)
         incoming_session_ids = []
 
@@ -1003,6 +1041,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
 
     @classmethod
     def _save_session_activities(cls, session, session_item):
+        """Thay thế danh sách hoạt động dạy học cho một buổi học."""
         incoming_activities = session_item.get('session_activities')
         if not isinstance(incoming_activities, list):
             return
@@ -1185,6 +1224,7 @@ class MajorSerializer(serializers.ModelSerializer):
         }
 
     def validate(self, attrs):
+        """Kiểm tra định dạng mã chuyên ngành hợp lệ."""
         code = attrs.get('code')
         if code:
             import re
@@ -1193,6 +1233,7 @@ class MajorSerializer(serializers.ModelSerializer):
         return attrs
 
     def update(self, instance, validated_data):
+        """Cập nhật thông tin chuyên ngành và khoa trực thuộc."""
         faculty_data = validated_data.pop('faculty', None)
 
         instance.name = validated_data.get('name', instance.name)
@@ -1210,6 +1251,7 @@ class MajorSerializer(serializers.ModelSerializer):
         return instance
 
     def create(self, validated_data):
+        """Tạo chuyên ngành mới gắn với khoa đã chọn."""
         faculty_data = validated_data.pop('faculty', None)
 
         faculty_id = faculty_data.get('id')
@@ -1240,16 +1282,19 @@ class SyllabusBasicSerializer(serializers.ModelSerializer):
         ]
 
     def get_lecturer_name(self, obj):
+        """Trả về họ tên giảng viên phụ trách đề cương."""
         if not obj.lecturer or not obj.lecturer.user:
             return "N/A"
         return f"{obj.lecturer.user.last_name} {obj.lecturer.user.first_name}"
 
     def get_lecturer_id(self, obj):
+        """Trả về mã người dùng của giảng viên phụ trách."""
         if not obj.lecturer or not obj.lecturer.user:
             return "N/A"
         return obj.lecturer.user.id
 
     def get_approved_by_name(self, obj):
+        """Trả về họ tên hoặc username người phê duyệt đề cương."""
         if not obj or not obj.approved_by:
             return ""
         name = f"{obj.approved_by.last_name} {obj.approved_by.first_name}".strip()
@@ -1264,6 +1309,7 @@ class TrainingProgramSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'academic_year', 'major', 'inherit_from_id']
 
     def validate(self, attrs):
+        """Kiểm tra năm học nằm trong khoảng hợp lệ 2000-2100."""
         academic_year = attrs.get('academic_year')
         if academic_year is not None:
             if academic_year < 2000 or academic_year > 2100:
@@ -1271,6 +1317,7 @@ class TrainingProgramSerializer(serializers.ModelSerializer):
         return attrs
 
     def update(self, instance, validated_data):
+        """Cập nhật chương trình đào tạo và tùy chọn kế thừa đề cương."""
         major_data = validated_data.pop('major', None)
         inherit_from_id = validated_data.pop('inherit_from_id', None)
 
@@ -1297,6 +1344,7 @@ class TrainingProgramSerializer(serializers.ModelSerializer):
         return instance
 
     def create(self, validated_data):
+        """Tạo chương trình đào tạo mới và kế thừa đề cương nếu có."""
         major_data = validated_data.pop('major')
         inherit_from_id = validated_data.pop('inherit_from_id', None)
 
@@ -1328,6 +1376,7 @@ class TemplateSubSectionSerializer(serializers.ModelSerializer):
                   'attribute_group_id']
 
     def to_representation(self, instance):
+        """Serialize mục con biểu mẫu kèm các trường đặc thù theo loại."""
         ret = {
             'id': instance.id,
             'name': instance.name,
@@ -1373,11 +1422,17 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'version', 'is_active', 'layout_published_at', 'status', 'main_sections']
 
     def _clean_id(self, item_id):
+        """Chuyển đổi ID đầu vào sang số nguyên hoặc None nếu không hợp lệ."""
         if isinstance(item_id, str) and not item_id.isdigit():
             return None
         return int(item_id) if item_id else None
 
+    # [Kỹ thuật: Immutable Tuple Snapshot Diffing]
+    # Chuẩn hóa cấu trúc dict/list lồng nhau thành tuple bất biến (immutable)
+    # để so sánh bằng phép `!=` chính xác và có thứ tự. Nhờ đó update() bỏ qua
+    # ghi DB và bắn thông báo thừa khi dữ liệu gửi lên không hề thay đổi.
     def _normalize_sub_snapshot(self, sub_data):
+        """Chuẩn hóa dữ liệu mục con thành tuple để so sánh thay đổi."""
         sub_type = sub_data.get('type') or ''
         base = (
             self._clean_id(sub_data.get('id')),
@@ -1398,6 +1453,7 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
         return base
 
     def _normalize_main_snapshot(self, mains_list):
+        """Chuẩn hóa danh sách phần lớn và mục con thành tuple so sánh."""
         normalized = []
         for main_data in mains_list or []:
             subs = [self._normalize_sub_snapshot(s) for s in main_data.get('sub_sections', [])]
@@ -1411,6 +1467,7 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
         return tuple(normalized)
 
     def _has_template_changes(self, instance, validated_data, main_sections_data):
+        """Kiểm tra biểu mẫu có thay đổi thuộc tính hoặc cấu trúc mục."""
         for attr, value in validated_data.items():
             if getattr(instance, attr, None) != value:
                 return True
@@ -1423,6 +1480,7 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
         return self._normalize_main_snapshot(current_mains) != self._normalize_main_snapshot(main_sections_data)
 
     def _upsert_sub_section(self, main_sec, sub_data, existing_subs):
+        """Tạo mới hoặc cập nhật mục con biểu mẫu theo strategy tương ứng."""
         sub_id = self._clean_id(sub_data.pop('id', None))
         sub_type = sub_data.get('type')
         strategy = SUB_SECTION_STRATEGIES.get(sub_type, DefaultStrategy())
@@ -1430,6 +1488,7 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
+        """Tạo biểu mẫu mới cùng các phần mục và đồng bộ danh sách block."""
         main_sections_data = validated_data.pop('main_sections', [])
         template = TemplateSyllabus.objects.create(**validated_data)
 
@@ -1445,6 +1504,7 @@ class TemplateSyllabusSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def update(self, instance, validated_data):
+        """Cập nhật biểu mẫu, cấu trúc phần mục và đồng bộ lại các block."""
         main_sections_data = validated_data.pop('main_sections', None)
         if not self._has_template_changes(instance, validated_data, main_sections_data):
             return instance
@@ -1499,6 +1559,7 @@ class TemplateBlockSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'table_schema']
 
     def get_table_schema(self, obj):
+        """Lấy schema bảng tương ứng với block từ mục con hoặc config."""
         if obj.block_type != 'table':
             return None
         cfg = obj.config or {}
@@ -1529,6 +1590,7 @@ class CustomColumnSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'column_key']
 
     def validate(self, attrs):
+        """Kiểm tra giới hạn tối đa 10 cột tùy biến hoạt động mỗi bảng."""
         template = attrs.get('template') or (self.instance.template if self.instance else None)
         table_code = attrs.get('table_code') or (self.instance.table_code if self.instance else None)
         is_active = attrs.get('is_active', True)

@@ -35,6 +35,7 @@ class TableManager:
         target_table_index: int,
         table_code: str,
     ) -> None:
+        """Điều phối chèn các cột tùy biến vào một hoặc toàn bộ bảng."""
         if table_code in APPEND_ALL_TABLES:
             block_cfg = getattr(block, "config", None)
             for tbl in tables:
@@ -64,6 +65,7 @@ class TableManager:
         table_code: str | None = None,
         block_config: dict | None = None,
     ) -> None:
+        """Chèn cột tùy biến vào bảng theo loại (KV, lịch giảng dạy, tín chỉ)."""
         if not tables or not custom_columns or target_table_index >= len(tables):
             return
         table = tables[target_table_index]
@@ -90,6 +92,10 @@ class TableManager:
         if table_code in NESTED_TABLES:
             cls._merge_nested_custom_columns(table, custom_columns)
 
+    # [Kỹ thuật: Hybrid Table Splitting (Tách cột bảng động)]
+    # Khi bảng tín chỉ có >= 2 cột tùy biến, cột số giữ nguyên theo chiều ngang
+    # còn cột văn bản dài được tách xuống hàng gộp ô phía dưới để tránh vỡ bố
+    # cục trang Word khi có quá nhiều cột hẹp.
     @staticmethod
     def _split_credit_custom_columns(
         custom_columns: list[dict] | None,
@@ -112,6 +118,7 @@ class TableManager:
         syllabus: Syllabus | None,
         object_ids: list[str] | None,
     ) -> None:
+        """Thêm các cột tùy biến theo chiều ngang vào bên phải bảng."""
         if not custom_columns:
             return
         for col in custom_columns:
@@ -129,6 +136,7 @@ class TableManager:
         syllabus: Syllabus | None,
         object_ids: list[str] | None,
     ) -> None:
+        """Thêm các hàng gộp ô ở cuối bảng tín chỉ cho các cột văn bản."""
         if not hybrid_cols or not getattr(table, "rows", None):
             return
         grid_len = len(table.rows[0].cells)
@@ -156,6 +164,7 @@ class TableManager:
         syllabus: Syllabus | None,
         obj_id: str,
     ) -> None:
+        """Gộp ô theo phạm vi cột và điền cặp nhãn-giá trị cho bảng tín chỉ."""
         cell = row.cells[start_col]
         if end_col > start_col:
             cell.merge(row.cells[end_col])
@@ -169,6 +178,7 @@ class TableManager:
         para.add_run(str(value))
     @staticmethod
     def _detect_schedule_group_key(table) -> str:
+        """Xác định nhóm lớp của bảng lịch giảng dạy từ đoạn văn đứng trước."""
         prev = table._element.getprevious()
         if prev is None:
             return "morning"
@@ -188,6 +198,7 @@ class TableManager:
         session_no: str,
         fallback_obj_id: str,
     ) -> str:
+        """Tra cứu giá trị cột tùy biến cho từng dòng buổi học theo nhóm lớp."""
         fallback = col.get("default_value", "") or "-"
         col_key = col.get("column_key")
         if not syllabus or not col_key:
@@ -214,6 +225,7 @@ class TableManager:
         syllabus: Syllabus | None,
         object_ids: list[str] | None,
     ) -> None:
+        """Chèn cột tùy biến vào bảng kế hoạch giảng dạy có gộp tiêu đề."""
         if not getattr(table, "rows", None) or len(table.rows) < 4:
             return
         header_count = cls._detect_schedule_header_count(table)
@@ -249,6 +261,7 @@ class TableManager:
 
     @staticmethod
     def _style_schedule_custom_cells(table, header_count: int, has_total: bool) -> None:
+        """Căn chỉnh và định dạng font cho cột tùy biến mới thêm vào lịch học."""
         if not table.rows:
             return
         data_end_idx = len(table.rows) - 1 if has_total else len(table.rows)
@@ -268,6 +281,7 @@ class TableManager:
 
     @staticmethod
     def _detect_schedule_header_count(table) -> int:
+        """Xác định số dòng tiêu đề của bảng kế hoạch giảng dạy."""
         for idx, row in enumerate(table.rows):
             cell_0_text = row.cells[0].text.strip() if row.cells else ""
             if "(1)" in cell_0_text:
@@ -276,6 +290,7 @@ class TableManager:
 
     @staticmethod
     def _has_schedule_total_row(table) -> bool:
+        """Kiểm tra dòng cuối bảng kế hoạch giảng dạy có phải dòng tổng không."""
         if len(table.rows) < 2:
             return False
         last_text = table.rows[-1].cells[0].text.strip().lower()
@@ -283,6 +298,7 @@ class TableManager:
 
     @classmethod
     def _merge_nested_custom_columns(cls, table, custom_columns: list[dict]) -> None:
+        """Gộp dọc các cột tùy biến cấp root theo nhóm của cột đầu tiên."""
         if not custom_columns or not table or not table.rows:
             return
         num_core_cols = len(table.rows[0].cells) - len(custom_columns)
@@ -297,6 +313,7 @@ class TableManager:
 
     @staticmethod
     def _detect_groups_in_column0(table) -> list[tuple[int, int]]:
+        """Phát hiện các khoảng hàng cùng nhóm dựa vào các ô gộp ở cột 0."""
         if not table.rows or len(table.rows) < 2:
             return []
         groups = []
@@ -312,6 +329,7 @@ class TableManager:
 
     @staticmethod
     def _merge_column_by_groups(table, col_idx: int, groups: list[tuple[int, int]]) -> None:
+        """Gộp các ô trong một cột theo danh sách khoảng hàng đã phát hiện."""
         for start_row, end_row in groups:
             if end_row <= start_row:
                 continue
@@ -347,6 +365,7 @@ class TableManager:
 
     @staticmethod
     def _resolve_custom_value(col: dict, syllabus: Syllabus | None, object_id: str) -> str:
+        """Tra cứu giá trị cột tùy biến theo object_id hoặc trả về mặc định."""
         fallback = col.get("default_value", "") or "-"
         if not syllabus:
             return str(fallback)
@@ -363,6 +382,7 @@ class TableManager:
 
     @staticmethod
     def _build_dynamic_schedule_maps(block_config: dict | None = None):
+        """Xây dựng trọng số cột, bản đồ khóa và tọa độ tiêu đề lịch học."""
         raw_acts = resolve_template_schedule_activities(block_config=block_config)
         specs = build_schedule_activity_specs(raw_acts)
         weights = [850, 2600, 900]
@@ -398,6 +418,7 @@ class TableManager:
         is_landscape: bool | None = None,
         printable_width: int | None = None,
     ) -> None:
+        """Tính toán và áp dụng độ rộng cột cố định vừa vùng in cho bảng."""
         if not getattr(table, "columns", None) or len(table.columns) == 0:
             return
         col_count = len(table.columns)
@@ -427,6 +448,7 @@ class TableManager:
         is_schedule: bool,
         block_config: dict | None = None,
     ) -> list[float] | None:
+        """Phân tích trọng số cột từ công thức hoặc cấu hình lịch giảng dạy."""
         if formula and isinstance(formula, str):
             tokens = re.findall(r"\d+(?:\.\d+)?", formula)
             parsed = [float(t) for t in tokens if float(t) > 0]
@@ -447,6 +469,7 @@ class TableManager:
 
     @staticmethod
     def _set_table_grid_and_width(table, dxa_widths: list[int]) -> None:
+        """Ghi tổng bề rộng, kiểu layout cố định và tblGrid vào XML bảng."""
         w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         tbl = table._tbl
         tbl_pr = tbl.tblPr
@@ -474,8 +497,12 @@ class TableManager:
             gc = etree.SubElement(tbl_grid, f"{{{w_ns}}}gridCol")
             gc.set(f"{{{w_ns}}}w", str(w))
 
+    # [Kỹ thuật: Tính độ rộng ô theo OOXML gridSpan]
+    # Với ô đã gộp cột (merged cell), độ rộng thực phải bằng tổng độ rộng các
+    # cột con mà nó chiếm (đọc từ thẻ w:gridSpan) thay vì chỉ 1 cột đơn lẻ.
     @classmethod
     def _apply_widths_to_cells(cls, table, col_widths: list) -> None:
+        """Áp dụng độ rộng dxa cho từng ô bảng có xét đến thuộc tính gridSpan."""
         w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         dxa_widths = [max(300, int(int(w) / 635)) for w in col_widths]
         cls._set_table_grid_and_width(table, dxa_widths)
@@ -500,6 +527,7 @@ class TableManager:
 
     @staticmethod
     def _apply_compact_table_layout(table, col_count: int) -> None:
+        """Thu gọn padding ô và cỡ chữ khi bảng có số lượng cột lớn."""
         if col_count < COMPACT_COL_THRESHOLD:
             return
         w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -643,6 +671,7 @@ class TableManager:
         label_overrides: dict,
         block_config: dict | None = None,
     ) -> None:
+        """Áp dụng ghi đè nhãn tiêu đề cho bảng dạng lưới hoặc key-value."""
         if not table or not getattr(table, "rows", None) or not table.rows:
             return
         if not label_overrides or not isinstance(label_overrides, dict):
@@ -660,6 +689,7 @@ class TableManager:
         label_overrides: dict,
         block_config: dict | None = None,
     ) -> None:
+        """Cập nhật nhãn tiêu đề cột cho bảng dạng lưới và lịch giảng dạy."""
         overrides = (label_overrides or {}).get(table_code, {})
         if not overrides or not table.rows:
             return
@@ -691,6 +721,7 @@ class TableManager:
 
     @classmethod
     def _apply_kv_label_overrides(cls, table, table_code: str, label_overrides: dict) -> None:
+        """Cập nhật nhãn cột đầu tiên cho bảng dạng key-value theo từ khóa."""
         overrides = (label_overrides or {}).get(table_code, {})
         patterns = cls.KV_KEY_PATTERNS.get(table_code, {})
         if not overrides or not patterns:
@@ -706,6 +737,7 @@ class TableManager:
 
     @staticmethod
     def _match_header_key(text: str, patterns: dict) -> str | None:
+        """Khớp nội dung tiêu đề với danh sách từ khóa để tìm khóa cột."""
         text_lower = (text or "").strip().lower()
         if not text_lower:
             return None
@@ -716,6 +748,7 @@ class TableManager:
 
     @staticmethod
     def _get_key_by_index(key_map: dict, index: int) -> str | None:
+        """Tìm tên khóa cột tương ứng với chỉ số cột trong key_map."""
         if not key_map:
             return None
         for k, idx in key_map.items():
@@ -725,6 +758,7 @@ class TableManager:
 
     @staticmethod
     def _update_cell_text(cell, new_text: str) -> None:
+        """Cập nhật nội dung văn bản của ô bảng nhưng vẫn giữ định dạng run."""
         if not cell.paragraphs:
             cell.text = new_text
             return
@@ -745,6 +779,7 @@ class TableManager:
 
     @staticmethod
     def _append_key_value_rows(table, custom_columns: list[dict]) -> None:
+        """Thêm các hàng nhãn-giá trị tùy biến vào cuối bảng key-value."""
         col_widths = (Inches(2.275), Inches(4.225))
         for col in custom_columns:
             new_row = table.add_row()

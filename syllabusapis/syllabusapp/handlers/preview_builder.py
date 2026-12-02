@@ -24,6 +24,7 @@ class PreviewBuilder:
         with_context: bool = False,
         block_config: dict | None = None,
     ) -> dict:
+        """Render một block trong bộ nhớ và trả về dữ liệu JSON preview."""
         if not block:
             return {
                 "block_code": "",
@@ -108,6 +109,7 @@ class PreviewBuilder:
 
     @staticmethod
     def _resolve_sub_position(block: TemplateBlock) -> int | None:
+        """Tìm số thứ tự vị trí của sub-section tương ứng với block."""
         if not block or not block.template_id:
             return None
         from syllabuses.models import TemplateSubSection
@@ -129,6 +131,7 @@ class PreviewBuilder:
         style_config: dict | None,
         block_config: dict | None = None,
     ) -> TemplateBlock:
+        """Tạo bản sao nông của block và ghi đè style hoặc config tạm."""
         temp = copy.copy(block)
         if style_config is not None:
             temp.style_config = style_config
@@ -142,6 +145,7 @@ class PreviewBuilder:
         syllabus: Syllabus | None,
         block: TemplateBlock | None = None,
     ) -> tuple[dict, dict]:
+        """Xây dựng data_context và sub_sections_map từ syllabus hoặc mẫu."""
         sample_ctx, sample_subs = build_sample_context([block] if block else None)
         if not syllabus:
             return sample_ctx, sample_subs
@@ -158,6 +162,7 @@ class PreviewBuilder:
 
     @classmethod
     def _serialize_body(cls, body_elem: etree._Element) -> list[dict]:
+        """Chuyển các phần tử đoạn văn và bảng trong body XML sang list."""
         elements = []
         for child in body_elem:
             tag = etree.QName(child.tag).localname
@@ -169,6 +174,7 @@ class PreviewBuilder:
 
     @classmethod
     def _serialize_paragraph(cls, p_elem: etree._Element) -> dict:
+        """Tuần tự hóa phần tử w:p sang dict gồm căn lề, giãn dòng và runs."""
         pPr = p_elem.find(f"{{{W_NS}}}pPr")
         alignment = cls._extract_alignment(pPr)
         line_spacing, space_before, space_after = cls._extract_spacing(pPr)
@@ -188,6 +194,7 @@ class PreviewBuilder:
 
     @staticmethod
     def _extract_alignment(pPr: etree._Element | None) -> str:
+        """Trích xuất giá trị căn lề văn bản từ phần tử w:pPr."""
         if pPr is None:
             return "LEFT"
         jc = pPr.find(f"{{{W_NS}}}jc")
@@ -222,6 +229,7 @@ class PreviewBuilder:
 
     @classmethod
     def _serialize_run(cls, r_elem: etree._Element) -> dict:
+        """Tuần tự hóa phần tử w:r sang dict chứa nội dung và style chữ."""
         parts = []
         for child in r_elem:
             local = etree.QName(child.tag).localname
@@ -264,6 +272,7 @@ class PreviewBuilder:
 
     @staticmethod
     def _extract_font(rPr: etree._Element) -> str | None:
+        """Trích xuất tên font ưu tiên từ phần tử w:rFonts trong w:rPr."""
         rFonts = rPr.find(f"{{{W_NS}}}rFonts")
         if rFonts is None:
             return None
@@ -271,6 +280,7 @@ class PreviewBuilder:
 
     @classmethod
     def _serialize_table(cls, tbl_elem: etree._Element) -> dict:
+        """Tuần tự hóa phần tử w:tbl sang dict gồm các hàng, ô và cờ loại."""
         rows = []
         for idx, tr in enumerate(tbl_elem.findall(f"{{{W_NS}}}tr")):
             is_header = idx == 0 or tr.find(f".//{{{W_NS}}}tblHeader") is not None
@@ -298,6 +308,7 @@ class PreviewBuilder:
 
     @staticmethod
     def _compute_rowspans(rows: list[dict]) -> None:
+        """Tính toán rowspan và vị trí cột lưới cho các ô gộp dọc."""
         if not rows:
             return
         for r in rows:
@@ -323,6 +334,7 @@ class PreviewBuilder:
 
     @classmethod
     def _serialize_cell(cls, tc_elem: etree._Element, is_header: bool) -> dict:
+        """Tuần tự hóa ô bảng w:tc gồm đoạn văn, nền, bảng lồng và gộp ô."""
         paragraphs = [cls._serialize_paragraph(p) for p in tc_elem.findall(f"{{{W_NS}}}p")]
         text = "\n".join(
             "".join(r["text"] for r in p["runs"])

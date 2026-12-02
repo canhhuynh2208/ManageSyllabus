@@ -20,10 +20,12 @@ class LecturerRenderStrategy(ABC):
         syllabus: Syllabus | None = None,
         label_overrides: dict | None = None,
     ) -> tuple[list, list]:
+        """Render thông tin giảng viên vào tài liệu DOCX."""
         pass
 
     @staticmethod
     def _extract_lecturer_items(sub_section: dict, label_overrides: dict | None = None) -> list[tuple[str, str]]:
+        """Trích xuất danh sách cặp nhãn-giá trị thông tin giảng viên."""
         ref_data = sub_section.get("reference_data") or {}
         first = (ref_data.get("first_name") or "").strip()
         last = (ref_data.get("last_name") or "").strip()
@@ -38,6 +40,7 @@ class LecturerRenderStrategy(ABC):
 
     @staticmethod
     def _clear_previous_elements(new_paras: list, new_tables: list) -> None:
+        """Xóa các đoạn văn và bảng đã tạo trước đó khỏi tài liệu."""
         for t in new_tables:
             t._element.getparent().remove(t._element)
         for p in new_paras:
@@ -57,6 +60,7 @@ class LecturerTableStrategy(LecturerRenderStrategy):
         syllabus: Syllabus | None = None,
         label_overrides: dict | None = None,
     ) -> tuple[list, list]:
+        """Render thông tin giảng viên dưới dạng bảng 2 cột."""
         if new_tables:
             return new_paras, new_tables
 
@@ -94,6 +98,7 @@ class LecturerTextStrategy(LecturerRenderStrategy):
         syllabus: Syllabus | None = None,
         label_overrides: dict | None = None,
     ) -> tuple[list, list]:
+        """Render thông tin giảng viên dưới dạng danh sách gạch đầu dòng."""
         self._clear_previous_elements(new_paras, new_tables)
 
         items = self._extract_lecturer_items(sub_section, label_overrides)
@@ -137,6 +142,7 @@ class LecturerManager:
         syllabus: Syllabus | None = None,
         label_overrides: dict | None = None,
     ) -> tuple[list, list]:
+        """Chọn chiến lược phù hợp và render thông tin giảng viên."""
         cfg = block.config or {}
         disp_type = cfg.get("display_type")
         if disp_type is None and new_paras and not new_tables:

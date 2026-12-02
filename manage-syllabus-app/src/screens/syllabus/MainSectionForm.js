@@ -2,7 +2,7 @@ import React, {useRef, useState, useEffect} from "react";
 import {Button, Col, Form, Input, message, Row, Spin} from "antd";
 import {SaveOutlined} from "@ant-design/icons";
 import {authApis, endpoints} from "../../config/Apis";
-import SubSectionRenderer from "../../components/SubSectionRender";
+import SubSectionRenderer from "../../components/syllabus_form/SubSectionRenderer";
 import {useSyllabusStore} from "../../store/useSyllabusStore";
 import CustomColumnService from "../../services/customColumnService";
 
