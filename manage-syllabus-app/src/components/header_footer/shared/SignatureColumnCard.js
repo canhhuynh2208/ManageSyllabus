@@ -30,6 +30,9 @@ const getRoleHint = (roleKey) => {
   return "Tên và thông tin chữ ký được cố định theo nội dung nhập bên dưới.";
 };
 
+/**
+ * Thẻ cấu hình một cột chữ ký trong Footer (vai trò ký tự động/tùy biến, chức danh, phụ đề và tên người ký).
+ */
 export const SignatureColumnCard = ({
   col,
   cIdx,

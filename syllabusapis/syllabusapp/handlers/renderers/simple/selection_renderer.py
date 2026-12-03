@@ -19,16 +19,12 @@ class SelectionSubRenderer(BaseSubRenderer):
         return sub_section.get("type") == "selection"
 
     def render(self, doc: Document, sub_section: dict, context: dict) -> None:
-        """Render giá trị lựa chọn vào checkbox hoặc đoạn văn bản."""
+        """Render giá trị lựa chọn vào đoạn văn bản."""
         if not doc or not sub_section or not context:
             return
 
         val_str = self._extract_display_value(sub_section)
         if not val_str:
-            return
-
-        code = (sub_section.get("code") or "").strip().lower()
-        if code == "teaching_methods" and self._try_render_teaching_checkboxes(doc, sub_section):
             return
 
         if self._update_existing_paragraph(doc, sub_section, val_str):
@@ -48,33 +44,6 @@ class SelectionSubRenderer(BaseSubRenderer):
         if names:
             return ", ".join(names)
         return (sub_section.get("content") or "").strip()
-
-    @staticmethod
-    def _try_render_teaching_checkboxes(doc: Document, sub_section: dict) -> bool:
-        """Đánh dấu ô chọn phương thức giảng dạy trong mẫu có sẵn."""
-        selected = sub_section.get("selected_values") or []
-        names = [
-            s.get("name_value", "").strip()
-            for s in selected
-            if isinstance(s, dict) and s.get("name_value")
-        ]
-        is_ftf = any("trực tiếp" in n.lower() or "face-to-face" in n.lower() for n in names)
-        is_online = any("trực tuyến" in n.lower() or "online" in n.lower() for n in names)
-        is_blended = any("kết hợp" in n.lower() or "blended" in n.lower() for n in names)
-
-        for idx, p in enumerate(doc.paragraphs[:30]):
-            t = p.text
-            if "Phương thức giảng dạy" not in t and "Mode of delivery" not in t:
-                continue
-            if idx + 1 < len(doc.paragraphs):
-                m_ftf = "x" if is_ftf else "☐"
-                m_on = "x" if is_online else "☐"
-                m_bl = "x" if is_blended else "☐"
-                doc.paragraphs[idx + 1].text = (
-                    f"{m_ftf}\tTrực tiếp/FTF\t        {m_on}\tTrực tuyến/Online\t{m_bl}\tKết hợp/Blended"
-                )
-                return True
-        return False
 
     @staticmethod
     def _get_match_targets(sub_section: dict) -> list[str]:

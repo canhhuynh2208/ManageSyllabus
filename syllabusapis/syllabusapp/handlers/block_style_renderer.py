@@ -13,7 +13,7 @@ from docx.shared import Pt
 from docxtpl import DocxTemplate
 
 from handlers.data_mapper import SyllabusDataMapper
-from handlers.docx_utils import render_docx_template, wtag
+from handlers.docx_utils import wtag
 from handlers.renderers import SubRendererFactory
 from handlers.styles_xml_injector import StylesXmlInjector
 from handlers.table_renderer import render_dynamic_tables
@@ -228,7 +228,6 @@ class BlockStyleDocxRenderer:
         tpl.save(out)
         out.seek(0)
         return Document(out)
-        return Document(render_docx_template(doc, data_context, ignore_errors=True))
 
     # [Kỹ thuật: Extract Method (SRP) làm phẳng 4 cấp for lồng nhau]
     # Tách thao tác tô nền (<w:shd>) và định dạng chữ của 1 ô thành 2 helper

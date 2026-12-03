@@ -113,6 +113,32 @@ class SubSectionStrategiesTest {
     }
 
     @Test
+    void cloneData_whenSubjectLinkedCode_shouldPopulateFromSubjectAndSetReadonly() {
+        SyllabusesTextsubsection oldText = new SyllabusesTextsubsection(11L);
+        oldText.setContent("Old manual text");
+        oldText.setDisplayMode("textarea");
+        when(textSubSectionRepo.findById(11L)).thenReturn(Optional.of(oldText));
+
+        com.htc.pojo.SyllabusesSubject subject = new com.htc.pojo.SyllabusesSubject(1L);
+        subject.setName("Kien truc phan mem");
+        subject.setCode("SE301");
+        com.htc.pojo.SyllabusesSyllabus syllabus = new com.htc.pojo.SyllabusesSyllabus(2L);
+        syllabus.setSubjectId(subject);
+        com.htc.pojo.SyllabusesMainsection mainSec = new com.htc.pojo.SyllabusesMainsection(3L);
+        mainSec.setSyllabusId(syllabus);
+        SyllabusesSubsection newSub = new SyllabusesSubsection(77L);
+        newSub.setCode("subject_name_vi");
+        newSub.setMainSectionId(mainSec);
+
+        textStrategy.cloneData(11L, null, newSub);
+
+        ArgumentCaptor<SyllabusesTextsubsection> captor = ArgumentCaptor.forClass(SyllabusesTextsubsection.class);
+        verify(textSubSectionRepo).save(captor.capture());
+        assertEquals("Kien truc phan mem", captor.getValue().getContent());
+        assertEquals("readonly", captor.getValue().getDisplayMode());
+    }
+
+    @Test
     void cloneData_whenTwoArgsCalled_shouldFallbackToOldDisplayModeAndPlaceholder() {
         SyllabusesTextsubsection oldText = new SyllabusesTextsubsection(1L);
         oldText.setContent("ABC");

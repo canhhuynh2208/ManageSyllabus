@@ -59,7 +59,26 @@ class DefaultStrategy(SubSectionStrategy):
         )
 
 
+SUBJECT_LINKED_TEXT_FIELDS = {
+    'subject_name_vi': 'name',
+    'subject_code': 'code',
+}
+
+
+def resolve_subject_linked_value(code, syllabus):
+    """Trả về giá trị từ bảng Subject cho các mã text liên kết cố định."""
+    field_name = SUBJECT_LINKED_TEXT_FIELDS.get(code)
+    if not field_name:
+        return None
+    subject = getattr(syllabus, 'subject', None)
+    if not subject:
+        return ''
+    return getattr(subject, field_name, '') or ''
+
+
 class TextStrategy(SubSectionStrategy):
+    """Chiến lược xử lý tiểu mục văn bản, tự động đồng bộ các mã liên kết bảng Subject."""
+
     def upsert_template(self, main_sec, sub_data, existing_subs, sub_id):
         """Tạo mới hoặc cập nhật mục con dạng văn bản của biểu mẫu."""
         display_mode = sub_data.pop('display_mode', None) or 'textarea'
@@ -81,11 +100,20 @@ class TextStrategy(SubSectionStrategy):
         )
 
     def update_syllabus(self, sub_instance, sub_data, syllabus_instance, serializer_instance):
-        """Cập nhật nội dung mục con dạng văn bản trong đề cương."""
-        if hasattr(sub_instance, 'textsubsection') and 'content' in sub_data:
-            sub_instance.textsubsection.content = sub_data['content']
-            sub_instance.textsubsection.requires_update = False
-            sub_instance.textsubsection.save()
+        """Cập nhật nội dung văn bản; ép đồng bộ chỉ đọc từ Subject cho subject_name_vi/subject_code."""
+        if not hasattr(sub_instance, 'textsubsection'):
+            return
+        text_sub = sub_instance.textsubsection
+        if sub_instance.code in SUBJECT_LINKED_TEXT_FIELDS:
+            text_sub.content = resolve_subject_linked_value(sub_instance.code, syllabus_instance)
+            text_sub.display_mode = 'readonly'
+            text_sub.requires_update = False
+            text_sub.save()
+            return
+        if 'content' in sub_data:
+            text_sub.content = sub_data['content']
+            text_sub.requires_update = False
+            text_sub.save()
 
     def clone(self, old_sub, new_main):
         """Nhân bản mục con dạng văn bản sang phần lớn mới."""
@@ -103,16 +131,20 @@ class TextStrategy(SubSectionStrategy):
         )
 
     def init_syllabus_sub_section(self, tpl_sub, main_sec):
-        """Khởi tạo mục con văn bản cho đề cương từ biểu mẫu."""
+        """Khởi tạo mục con văn bản từ biểu mẫu; tự điền từ Subject với mã liên kết cố định."""
         display_mode = 'textarea'
         place_holder = ''
         if hasattr(tpl_sub, 'templatetextsubsection'):
             display_mode = tpl_sub.templatetextsubsection.display_mode or 'textarea'
             place_holder = tpl_sub.templatetextsubsection.place_holder
+        content = ''
+        if tpl_sub.code in SUBJECT_LINKED_TEXT_FIELDS:
+            content = resolve_subject_linked_value(tpl_sub.code, getattr(main_sec, 'syllabus', None))
+            display_mode = 'readonly'
         return TextSubSection.objects.create(
             main_section=main_sec, code=tpl_sub.code, type=tpl_sub.type,
             name=tpl_sub.name, position=tpl_sub.position,
-            display_mode=display_mode, place_holder=place_holder
+            content=content, display_mode=display_mode, place_holder=place_holder
         )
 
 

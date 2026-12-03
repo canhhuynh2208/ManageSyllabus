@@ -8,6 +8,20 @@ import {
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+const CUSTOM_DELETABLE_TYPES = new Set(["text", "selection", "table"]);
+const PROTECTED_SYSTEM_CODES = new Set(["subject_name_vi", "subject_code"]);
+
+/**
+ * Kiểm tra tiểu mục có được phép xóa trong Template Builder hay không
+ * (chặn xóa các block reference và các mã liên kết Subject như subject_name_vi, subject_code).
+ */
+const isCustomDeletableBlock = (resolvedType, code) => {
+  if (PROTECTED_SYSTEM_CODES.has(String(code || "").trim())) {
+    return false;
+  }
+  return CUSTOM_DELETABLE_TYPES.has((resolvedType || "").toLowerCase());
+};
+
 const TYPE_COLORS = {
   table: "cyan",
   reference: "purple",
@@ -96,6 +110,8 @@ const SortableSubSectionRow = ({
   };
 
   const resolvedType = block?.block_type || sub.type || "text";
+  const resolvedCode = sub.code || block?.config?.code || block?.code || "";
+  const canDeleteBlock = isCustomDeletableBlock(resolvedType, resolvedCode);
   const tagColor = TYPE_COLORS[resolvedType] || "default";
   const isPersistedBlock = typeof block?.id === "number";
   const isFormatted = hasCustomBlockFormat(block);
@@ -161,21 +177,23 @@ const SortableSubSectionRow = ({
           </Button>
         </Tooltip>
 
-        <Popconfirm
-          title="Ẩn/Xóa mục này?"
-          description="Khối này sẽ bị xóa khỏi danh sách mục của đề cương."
-          okText="Xóa"
-          cancelText="Hủy"
-          onConfirm={() => onRemove(sectionId, sub.id)}
-        >
-          <Button
-            size="small"
-            danger
-            type="text"
-            icon={<DeleteOutlined />}
-            title="Xóa mục"
-          />
-        </Popconfirm>
+        {canDeleteBlock && (
+          <Popconfirm
+            title="Ẩn/Xóa mục này?"
+            description="Khối này sẽ bị xóa khỏi danh sách mục của đề cương."
+            okText="Xóa"
+            cancelText="Hủy"
+            onConfirm={() => onRemove(sectionId, sub.id)}
+          >
+            <Button
+              size="small"
+              danger
+              type="text"
+              icon={<DeleteOutlined />}
+              title="Xóa mục"
+            />
+          </Popconfirm>
+        )}
       </div>
     </div>
   );

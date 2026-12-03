@@ -182,6 +182,44 @@ describe('SortableSubSectionRow', () => {
     fireEvent.blur(input);
     expect(onUpdateName).toHaveBeenCalledWith('sec-1', 'sub-1', 'Mô tả mới', true);
   });
+
+  test('hides delete button for non-custom reference block and shows it for custom block', () => {
+    const { rerender } = render(
+      <SortableSubSectionRow
+        sectionId="sec-1"
+        sub={{ id: 'sub-ref', name: 'Số tín chỉ', position: 1, type: 'reference' }}
+        block={{ id: 11, block_type: 'reference', style_config: {}, config: {} }}
+        onUpdateName={jest.fn()}
+        onOpenStyleDrawer={jest.fn()}
+        onRemove={jest.fn()}
+      />,
+    );
+    expect(screen.queryByTitle('Xóa mục')).toBeNull();
+
+    rerender(
+      <SortableSubSectionRow
+        sectionId="sec-1"
+        sub={{ id: 'sub-subj', code: 'subject_name_vi', name: 'Tên môn học TV', position: 1, type: 'text' }}
+        block={{ id: 12, code: 'subject_name_vi', block_type: 'text', style_config: {}, config: {} }}
+        onUpdateName={jest.fn()}
+        onOpenStyleDrawer={jest.fn()}
+        onRemove={jest.fn()}
+      />,
+    );
+    expect(screen.queryByTitle('Xóa mục')).toBeNull();
+
+    rerender(
+      <SortableSubSectionRow
+        sectionId="sec-1"
+        sub={baseSub}
+        block={{ id: 10, block_type: 'text', style_config: {}, config: {} }}
+        onUpdateName={jest.fn()}
+        onOpenStyleDrawer={jest.fn()}
+        onRemove={jest.fn()}
+      />,
+    );
+    expect(screen.getByTitle('Xóa mục')).toBeInTheDocument();
+  });
 });
 
 describe('TextEditor', () => {

@@ -11,6 +11,10 @@ import {useSyllabusStore} from "../../store/useSyllabusStore";
 
 const EMPTY_ARRAY = [];
 
+/**
+ * Hàng chỉnh sửa một phương pháp đánh giá gồm tên, thời gian, trọng số,
+ * danh sách CLO liên quan và các cột tùy biến.
+ */
 const AssessmentMethodRow = ({
   method,
   methodIdx,
@@ -161,6 +165,10 @@ const AssessmentMethodRow = ({
   );
 };
 
+/**
+ * Thẻ hiển thị một nhóm loại đánh giá, tính tổng trọng số nhóm
+ * và cung cấp thao tác thêm, cập nhật, xóa phương pháp đánh giá.
+ */
 const AssessmentGroupCard = ({group, groupIdx, cloOptions, onUpdateGroup}) => {
   const typeName =
     group?.type_assessment?.name || `Loại đánh giá ${groupIdx + 1}`;
@@ -251,6 +259,10 @@ const AssessmentGroupCard = ({group, groupIdx, cloOptions, onUpdateGroup}) => {
   );
 };
 
+/**
+ * Trình chỉnh sửa phương pháp đánh giá học phần theo nhóm,
+ * theo dõi tổng trọng số toàn học phần và cảnh báo khi tổng khác 100%.
+ */
 const AssessmentEditor = ({item, basePath}) => {
   const referenceData = useSyllabusStore(
     (state) =>

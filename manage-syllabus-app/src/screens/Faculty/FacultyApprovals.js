@@ -38,6 +38,9 @@ import LazySelect from "../../components/common/LazySelect";
 
 const {Title, Text} = Typography;
 
+/**
+ * Trang quản lý và phê duyệt đề cương dành cho Lãnh đạo Khoa và Quản trị viên.
+ */
 const FacultyApprovals = () => {
   const [user] = useContext(MyUserContext);
   const nav = useNavigate();
@@ -89,6 +92,9 @@ const FacultyApprovals = () => {
     setLecturerFilter("ALL");
   };
 
+  /**
+   * Tải toàn bộ danh sách đề cương thuộc phạm vi quản lý của Khoa.
+   */
   const loadSyllabuses = useCallback(async () => {
     try {
       setLoading(true);
@@ -194,6 +200,9 @@ const FacultyApprovals = () => {
     }
   };
 
+  /**
+   * Xác nhận phê duyệt và ban hành đề cương đang được chọn trong modal.
+   */
   const handleConfirmApprove = async () => {
     if (!selectedSyllabus?.id) return;
     try {
@@ -224,6 +233,9 @@ const FacultyApprovals = () => {
     });
   };
 
+  /**
+   * Hủy phê duyệt đề cương kèm ghi chú yêu cầu chỉnh sửa và chuyển về trạng thái Bản nháp.
+   */
   const handleConfirmUnapprove = async () => {
     const {record, reason} = unapproveModal;
     if (!record?.id) return;
@@ -251,6 +263,10 @@ const FacultyApprovals = () => {
     }
   };
 
+  /**
+   * Tải xuống tệp Word (.docx) chính thức của một đề cương đã được phê duyệt.
+   * @param {object} record - Bản ghi đề cương cần xuất file.
+   */
   const handleExportDocx = async (record) => {
     const isApproved = Boolean(
       record.is_approved || record.status === "Approved",

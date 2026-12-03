@@ -14,6 +14,9 @@ import CleanInput from "../../components/common/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
 import LazySelect from "../../components/common/LazySelect";
 
+/**
+ * Trang quản lý Chương trình đào tạo (CTĐT), hỗ trợ tìm kiếm, lọc theo chuyên ngành, thêm/sửa/xóa và kế thừa đề cương.
+ */
 const TrainingProgramManagement = () => {
   const [programs, setPrograms] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -36,6 +39,12 @@ const TrainingProgramManagement = () => {
     }
   };
 
+  /**
+   * Tải danh sách chương trình đào tạo theo trang, từ khóa tìm kiếm và bộ lọc chuyên ngành.
+   * @param {number} [currentPage=1] - Số trang cần tải.
+   * @param {string} [query=""] - Từ khóa tìm kiếm.
+   * @param {number|string|null} [major=null] - ID chuyên ngành cần lọc.
+   */
   const loadPrograms = async (currentPage = 1, query = "", major = null) => {
     setLoading(true);
     try {
@@ -68,6 +77,10 @@ const TrainingProgramManagement = () => {
     return () => clearTimeout(timer);
   }, [searchText, majorFilter]);
 
+  /**
+   * Kiểm tra trùng chuyên ngành/năm học và tạo mới hoặc cập nhật chương trình đào tạo.
+   * @param {object} rawValues - Dữ liệu thô từ biểu mẫu CTĐT.
+   */
   const handleSave = async (rawValues) => {
     const values = cleanFormData(rawValues);
     const isDuplicate = programs.some(

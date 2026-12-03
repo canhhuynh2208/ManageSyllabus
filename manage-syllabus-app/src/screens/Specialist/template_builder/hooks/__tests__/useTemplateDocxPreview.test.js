@@ -139,4 +139,36 @@ describe('useTemplateDocxPreview', () => {
       }),
     );
   });
+
+  test('sends current preview_sections payload and fetches DOCX with no-store cache', async () => {
+    TemplateStyleService.previewStyle.mockResolvedValue({ preview_url: 'http://example.com/fresh.docx' });
+    const sections = [
+      {
+        id: 1,
+        code: 'M1',
+        name: 'Phần 1',
+        position: 1,
+        sub_sections: [{ id: 10, code: 'S1', name: 'Mục còn lại', type: 'text', position: 1 }],
+      },
+    ];
+    const { result } = renderHook(() => useTemplateDocxPreview(7, [], {}, jest.fn(), sections));
+    result.current.docxContainerRef.current = document.createElement('div');
+
+    await act(async () => {
+      await result.current.handleOpenDocxPreviewModal();
+    });
+
+    expect(TemplateStyleService.previewStyle).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({
+        preview_sections: [
+          expect.objectContaining({
+            code: 'M1',
+            sub_sections: [expect.objectContaining({ code: 'S1' })],
+          }),
+        ],
+      }),
+    );
+    expect(global.fetch).toHaveBeenCalledWith('http://example.com/fresh.docx', { cache: 'no-store' });
+  });
 });

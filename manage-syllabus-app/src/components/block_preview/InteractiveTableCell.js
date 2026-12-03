@@ -323,11 +323,15 @@ const resolveCellAlign = (
   return null;
 };
 
+/**
+ * Ô bảng tương tác trong Live Preview: hỗ trợ Popover sửa nhãn/căn lề và handle kéo viền phải đổi độ rộng cột.
+ */
 export const InteractiveTableCell = ({
   cell,
   ri,
   ci,
   totalRows,
+  numCols = 1,
   customPercentages,
   isKeyValue,
   isMatrix,
@@ -345,6 +349,8 @@ export const InteractiveTableCell = ({
   onUpdateColumnLabel,
   onResetColumnLabel,
   onClosePopover,
+  activeResizeCol = null,
+  onColumnResizeStart = null,
 }) => {
   const cellKey = `${ri},${ci}`;
   const isLastRow = ri === totalRows - 1;
@@ -413,6 +419,11 @@ export const InteractiveTableCell = ({
     isSelected,
   });
 
+  const canResizeRight = Boolean(
+    onColumnResizeStart && (cell.colspan || 1) === 1 && effectiveCi < numCols - 1
+  );
+  const isResizingThisCol = activeResizeCol === effectiveCi;
+
   return (
     <td
       rowSpan={cell.rowspan || 1}
@@ -424,7 +435,9 @@ export const InteractiveTableCell = ({
       className={
         interactiveCellAlign
           ? "cursor-pointer select-none group relative transition-all"
-          : undefined
+          : canResizeRight
+            ? "relative select-none"
+            : undefined
       }
       style={style}
     >
@@ -445,6 +458,17 @@ export const InteractiveTableCell = ({
         onResetColumnLabel={onResetColumnLabel}
         onClosePopover={onClosePopover}
       />
+      {canResizeRight && (
+        <div
+          data-testid={`col-resizer-${ri}-${effectiveCi}`}
+          title="Kéo viền để tăng/giảm độ rộng cột"
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => onColumnResizeStart(e, effectiveCi)}
+          className={`absolute top-0 -right-1 w-2 h-full cursor-col-resize z-20 ${
+            isResizingThisCol ? "bg-blue-500/60" : "hover:bg-blue-400/50"
+          }`}
+        />
+      )}
     </td>
   );
 };

@@ -23,10 +23,16 @@ import NotificationBell from "./NotificationBell";
 const { Header } = Layout;
 const { Text } = Typography;
 
+/**
+ * Thanh điều hướng đầu trang hiển thị logo, liên kết điều hướng theo vai trò, chuông thông báo và menu tài khoản.
+ */
 export const AppHeader = () => {
   const [user, dispatch] = useContext(MyUserContext);
   const nav = useNavigate();
 
+  /**
+   * Đăng xuất tài khoản hiện tại và điều hướng người dùng về trang đăng nhập.
+   */
   const logout = async () => {
     try {
       dispatch({ type: "logout" });

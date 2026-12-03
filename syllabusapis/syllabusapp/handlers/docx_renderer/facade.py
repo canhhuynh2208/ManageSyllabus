@@ -3,6 +3,7 @@ import copy
 import io
 import os
 import logging
+from types import SimpleNamespace
 from docx import Document
 
 from handlers.docx_utils import get_or_add_xml, wtag
@@ -10,7 +11,6 @@ from handlers.header_footer_renderer import HeaderFooterRenderer
 from syllabuses.models import Syllabus, TemplateBlock, TemplateSyllabus, CustomColumn
 
 from .xml_helpers import (
-    W_NS,
     _append_xml_to_body,
     _apply_style_to_xml,
     _apply_run_style,
@@ -150,6 +150,15 @@ class ShellDocxRenderer:
         custom_cols = self._load_template_custom_columns(template)
         draft_styles = (block_layout or {}).get("block_styles", {}) if isinstance(block_layout, dict) else {}
         draft_configs = (block_layout or {}).get("block_configs", {}) if isinstance(block_layout, dict) else {}
+        preview_sections = (block_layout or {}).get("preview_sections") if isinstance(block_layout, dict) else None
+
+        if isinstance(preview_sections, list):
+            self._render_preview_sections(
+                doc, preview_sections, block_by_code, block_by_name,
+                data_ctx, block_layout, sub_sections_map, custom_cols,
+                syllabus, draft_styles, draft_configs,
+            )
+            return
 
         if not main_sections.exists():
             for block in blocks.order_by("position"):
@@ -169,6 +178,40 @@ class ShellDocxRenderer:
                 self._render_styled_block(
                     doc, block, data_ctx, block_layout, sub_sections_map,
                     custom_cols, syllabus, draft_styles, sub.position,
+                    draft_configs=draft_configs,
+                )
+
+    def _render_preview_sections(
+        self,
+        doc: Document,
+        preview_sections: list[dict],
+        block_by_code: dict,
+        block_by_name: dict,
+        data_ctx: dict,
+        block_layout: dict,
+        sub_sections_map: dict,
+        custom_cols: dict,
+        syllabus: Syllabus | None,
+        draft_styles: dict,
+        draft_configs: dict,
+    ) -> None:
+        """Render DOCX theo danh sách sections hiện tại từ UI preview."""
+        for idx, ms_data in enumerate(preview_sections, start=1):
+            ms_obj = SimpleNamespace(
+                id=ms_data.get("id"),
+                code=ms_data.get("code") or "",
+                name=ms_data.get("name") or "",
+                position=ms_data.get("position") or idx,
+            )
+            self._render_main_section_header(doc, ms_obj, block_layout)
+            for sub_idx, sub_data in enumerate(ms_data.get("sub_sections") or [], start=1):
+                block = block_by_code.get(sub_data.get("code")) or block_by_name.get(sub_data.get("name"))
+                if not block or not block.is_active:
+                    continue
+                self._render_styled_block(
+                    doc, block, data_ctx, block_layout, sub_sections_map,
+                    custom_cols, syllabus, draft_styles,
+                    sub_data.get("position") or sub_idx,
                     draft_configs=draft_configs,
                 )
 

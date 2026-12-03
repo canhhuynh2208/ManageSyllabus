@@ -2,7 +2,6 @@
 
 import io
 import jinja2
-from docx import Document
 from docxtpl import DocxTemplate
 from lxml import etree
 

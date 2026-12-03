@@ -7,6 +7,9 @@ import {
   buildScheduleDefaultWidthFormula,
 } from "./constants";
 
+/**
+ * Xác định danh sách hoạt động giảng dạy khởi tạo cho block lịch trình giảng dạy.
+ */
 const resolveInitialActivities = (cfg, resolvedCode) => {
   const isSchedule =
     resolvedCode === "teaching_schedule" || resolvedCode === "teaching_sessions";
@@ -18,6 +21,9 @@ const resolveInitialActivities = (cfg, resolvedCode) => {
   return DEFAULT_SCHEDULE_ACTIVITIES.map((a) => ({ ...a }));
 };
 
+/**
+ * So sánh hai danh sách loại hoạt động giảng dạy theo id và tên đã chuẩn hóa.
+ */
 const areActivityListsEqual = (listA = [], listB = []) => {
   if (listA.length !== listB.length) return false;
   return listA.every(
@@ -27,6 +33,9 @@ const areActivityListsEqual = (listA = [], listB = []) => {
   );
 };
 
+/**
+ * So sánh nông hai đối tượng cấu hình sau khi loại bỏ các thuộc tính rỗng, null hoặc undefined.
+ */
 export const areObjectsEqual = (a, b) => {
   if (a === b) return true;
   if (!a && !b) return true;
@@ -43,6 +52,9 @@ export const areObjectsEqual = (a, b) => {
   return keysA.every((k) => cleanA[k] === cleanB[k]);
 };
 
+/**
+ * Hook quản lý trạng thái chỉnh sửa, theo dõi thay đổi (dirty) và lịch sử hoàn tác/làm lại cho BlockFormatDrawer.
+ */
 export const useBlockDrawerHistory = ({
   block,
   blockLayout,

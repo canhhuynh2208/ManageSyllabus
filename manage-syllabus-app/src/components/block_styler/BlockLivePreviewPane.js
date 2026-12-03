@@ -1,8 +1,11 @@
 import React from "react";
-import { Tag } from "antd";
-import { EyeOutlined, InfoCircleOutlined } from "@ant-design/icons";
+import { Tag, Button, Tooltip } from "antd";
+import { EyeOutlined, InfoCircleOutlined, ReloadOutlined } from "@ant-design/icons";
 import { BlockInlinePreview } from "../block_preview";
 
+/**
+ * Khung xem trước trực tiếp (Live Preview) trong BlockFormatDrawer, kèm nút đặt lại độ rộng cột mặc định.
+ */
 export const BlockLivePreviewPane = ({
   block,
   resolvedTemplateId,
@@ -10,6 +13,8 @@ export const BlockLivePreviewPane = ({
   contentStyle,
   draftCustomColumns,
   columnWidthFormula,
+  onColumnWidthChange = null,
+  onResetColumnWidth = null,
   isTableBlock,
   displayType,
   textFormat,
@@ -33,10 +38,22 @@ export const BlockLivePreviewPane = ({
         <EyeOutlined /> Bản xem trước (Live Preview)
       </span>
       <div className="flex items-center gap-1.5">
+        {isTableBlock && displayType === "TABLE" && onResetColumnWidth && (
+          <Tooltip title="Đặt lại độ rộng cột mặc định">
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              onClick={onResetColumnWidth}
+              className="text-[11px] h-[22px] px-2 flex items-center"
+            >
+              Đặt lại độ rộng
+            </Button>
+          </Tooltip>
+        )}
         {isTableBlock && displayType === "TABLE" && (
           <Tag color="cyan" className="mr-0 text-[10px] flex items-center gap-1">
             <InfoCircleOutlined className="text-cyan-700" />
-            <span>Click ô tiêu đề để sửa tên, ô thân bảng để căn lề</span>
+            <span>Click ô để sửa tên/căn lề • Kéo viền cột để đổi độ rộng</span>
           </Tag>
         )}
         <Tag color="blue" className="mr-0 text-[10px]">Realtime 300ms</Tag>
@@ -50,6 +67,7 @@ export const BlockLivePreviewPane = ({
         contentStyle={contentStyle}
         customColumns={draftCustomColumns}
         columnWidthFormula={columnWidthFormula}
+        onColumnWidthChange={onColumnWidthChange}
         interactiveCellAlign={isTableBlock && displayType === "TABLE"}
         cellAlignments={cellAlignments}
         onCellAlignmentChange={setCellAlignments}

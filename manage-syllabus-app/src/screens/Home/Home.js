@@ -25,6 +25,9 @@ import {MyUserContext} from "../../config/contexts/MyContext";
 import SignatureService from "../../services/signatureService";
 import CleanInput from "../../components/common/CleanInput";
 
+/**
+ * Trang chủ hiển thị danh sách đề cương theo từng chương trình đào tạo, hỗ trợ tìm kiếm, lọc, phê duyệt nhanh và xuất file Word.
+ */
 const Home = () => {
   const [user] = useContext(MyUserContext);
   const [exportingId, setExportingId] = useState(null);
@@ -46,6 +49,11 @@ const Home = () => {
 
   const nav = useNavigate();
 
+  /**
+   * Tải danh sách đề cương theo chương trình đào tạo và bộ lọc hiện tại, sau đó lưu vào cache theo tab.
+   * @param {string|number} tabId - ID chương trình đào tạo đang chọn.
+   * @param {number} [pageToLoad=1] - Số trang cần tải.
+   */
   const loadSyllabuses = async (tabId, pageToLoad = 1) => {
     setTabCache((prev) => ({
       ...prev,
@@ -97,6 +105,10 @@ const Home = () => {
     }
   };
 
+  /**
+   * Tải danh sách chương trình đào tạo có phân trang và tự động mở tab đầu tiên ở trang 1.
+   * @param {number} page - Số trang chương trình đào tạo cần tải.
+   */
   const loadPrograms = async (page) => {
     try {
       const res = await authApis().get(
@@ -134,6 +146,10 @@ const Home = () => {
     }
   };
 
+  /**
+   * Xuất và tải xuống tệp Word (.docx) chính thức cho đề cương đã được phê duyệt.
+   * @param {object|number|string} itemOrId - Đối tượng đề cương hoặc ID của đề cương.
+   */
   const handleExportDocx = async (itemOrId) => {
     const syllabusId = typeof itemOrId === "object" ? itemOrId.id : itemOrId;
     const isApproved = typeof itemOrId === "object"
@@ -214,6 +230,9 @@ const Home = () => {
     setQuickApproveModal({open: true, item, loading: false});
   };
 
+  /**
+   * Xác nhận phê duyệt nhanh đề cương đang chọn và tải lại danh sách ở tab hiện tại.
+   */
   const handleConfirmQuickApprove = async () => {
     const item = quickApproveModal.item;
     if (!item) return;
@@ -252,6 +271,11 @@ const Home = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, facultyId, subjectId]);
 
+  /**
+   * Kiểm tra người dùng hiện tại có đủ quyền phê duyệt nhanh đề cương đã cho hay không.
+   * @param {object} item - Bản ghi đề cương cần kiểm tra.
+   * @returns {boolean} True nếu được phép phê duyệt.
+   */
   const canApproveItem = (item) => {
     if (!isFacultyLeader) return false;
     if (item.status !== "Submitted" || item.is_approved) return false;

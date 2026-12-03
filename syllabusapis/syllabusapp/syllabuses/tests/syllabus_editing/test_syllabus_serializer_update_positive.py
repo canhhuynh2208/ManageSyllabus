@@ -400,3 +400,54 @@ class SyllabusEditingUnitPositiveTestCase(TestCase):
         ref_sub.refresh_from_db()
         self.assertEqual(self.lecturer.room, "P.301")
         self.assertFalse(ref_sub.requires_update)
+
+    def test_subject_linked_text_subsections_resolve_from_subject_and_ignore_patch(self):
+        from syllabuses.serializer import TextSubSectionSerializer
+
+        name_sub = TextSubSection.objects.create(
+            main_section=self.main_sec_1,
+            name="Ten mon TV",
+            code="subject_name_vi",
+            type="text",
+            position=3,
+            content="Old wrong name",
+            display_mode="textarea",
+            requires_update=True,
+        )
+        code_sub = TextSubSection.objects.create(
+            main_section=self.main_sec_1,
+            name="Ma mon",
+            code="subject_code",
+            type="text",
+            position=4,
+            content="WRONG",
+            display_mode="textarea",
+            requires_update=True,
+        )
+
+        serialized_name = TextSubSectionSerializer(name_sub).data
+        serialized_code = TextSubSectionSerializer(code_sub).data
+        self.assertEqual(serialized_name["content"], "Nhap mon CNTT")
+        self.assertEqual(serialized_name["display_mode"], "readonly")
+        self.assertEqual(serialized_code["content"], "IT101")
+        self.assertEqual(serialized_code["display_mode"], "readonly")
+
+        payload = {
+            "revision": 1,
+            "main_sections": [
+                {
+                    "id": self.main_sec_1.id,
+                    "sub_sections": [
+                        {"id": name_sub.id, "content": "HACKED NAME"},
+                        {"id": code_sub.id, "content": "HACK999"},
+                    ],
+                }
+            ],
+        }
+        self._run_serializer_update(payload)
+        name_sub.refresh_from_db()
+        code_sub.refresh_from_db()
+        self.assertEqual(name_sub.content, "Nhap mon CNTT")
+        self.assertEqual(code_sub.content, "IT101")
+        self.assertEqual(name_sub.display_mode, "readonly")
+        self.assertFalse(name_sub.requires_update)

@@ -12,6 +12,9 @@ import {useNavigate} from "react-router-dom";
 import CleanInput from "../../components/common/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
 
+/**
+ * Trang quản lý danh mục các Khoa trong trường, hỗ trợ tìm kiếm, thêm và chỉnh sửa.
+ */
 const FacultyManagement = () => {
   const [faculties, setFaculties] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -22,6 +25,11 @@ const FacultyManagement = () => {
   const [form] = Form.useForm();
   const nav = useNavigate();
 
+  /**
+   * Tải danh sách Khoa có phân trang và hỗ trợ tìm kiếm theo tên.
+   * @param {number} [currentPage=1] - Số trang cần tải.
+   * @param {string} [query=""] - Từ khóa tìm kiếm.
+   */
   const loadFaculties = async (currentPage = 1, query = "") => {
     setLoading(true);
     try {
@@ -47,6 +55,10 @@ const FacultyManagement = () => {
     return () => clearTimeout(timer);
   }, [searchText]);
 
+  /**
+   * Chuẩn hóa dữ liệu và gửi yêu cầu tạo mới hoặc cập nhật thông tin Khoa.
+   * @param {object} rawValues - Dữ liệu thô từ biểu mẫu Khoa.
+   */
   const handleSave = async (rawValues) => {
     const values = cleanFormData(rawValues);
     try {

@@ -17,6 +17,9 @@ const NO_ROWS_TEMPLATE = `
   </div>
 `;
 
+/**
+ * Tiêu đề cột tùy chỉnh cho AG Grid cho phép đổi tên cột trực tiếp và xóa cột.
+ */
 const CustomHeader = (props) => {
   return (
     <div className="flex justify-between items-center w-full group pr-1">
@@ -49,6 +52,9 @@ const CustomHeader = (props) => {
   );
 };
 
+/**
+ * Ô nhập liệu đa dòng cho AG Grid hỗ trợ kéo thả mép dưới để thay đổi chiều cao hàng.
+ */
 const CustomCell = (props) => {
   const handleChange = (e) => {
     props.onCellChange(props.data.id, props.colDef.field, e.target.value);
@@ -138,6 +144,9 @@ const CustomCell = (props) => {
   );
 };
 
+/**
+ * Trình thiết kế cấu trúc bảng mẫu động (thêm/xóa cột, thêm/xóa/kéo sắp xếp hàng và chỉnh chiều cao hàng).
+ */
 const TableSchemaBuilder = ({value, onChange}) => {
   const gridApiRef = useRef(null);
 

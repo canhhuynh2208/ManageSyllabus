@@ -27,6 +27,9 @@ import LazySelect from "../../components/common/LazySelect";
 
 const {RangePicker} = DatePicker;
 
+/**
+ * Trang quản lý danh sách đề cương theo chương trình đào tạo, cho phép tạo mới, phân công giảng viên và cập nhật hạn biên soạn.
+ */
 const SyllabusesProgram = () => {
   const params = useParams();
   const nav = useNavigate();
@@ -57,6 +60,9 @@ const SyllabusesProgram = () => {
   const [creating, setCreating] = useState(false);
   const [form] = Form.useForm();
 
+  /**
+   * Tải danh sách giảng viên có phân trang và tìm kiếm để hiển thị trong modal phân công.
+   */
   const loadLecturers = useCallback(async () => {
     try {
       setLoading(true);
@@ -76,6 +82,11 @@ const SyllabusesProgram = () => {
     }
   }, [lecturerPage, lecturerQ]);
 
+  /**
+   * Tải danh sách đề cương thuộc chương trình đào tạo hiện tại theo trang và từ khóa tìm kiếm.
+   * @param {number} [targetPage=page] - Số trang cần tải.
+   * @param {string} [query=q] - Từ khóa lọc theo tên đề cương.
+   */
   const loadSyllabuses = useCallback(async (targetPage = page, query = q) => {
     try {
       setLoading(true);
@@ -133,6 +144,10 @@ const SyllabusesProgram = () => {
     setIsModalOpen(false);
   };
 
+  /**
+   * Kiểm tra ràng buộc thời hạn và lưu thay đổi phân công giảng viên hoặc deadline cho một đề cương.
+   * @param {object} record - Bản ghi đề cương cần lưu thay đổi.
+   */
   const handleSave = async (record) => {
     const changes = editingData[record.id];
     if (!changes) return message.info("Không có thay đổi nào để lưu");
@@ -178,6 +193,10 @@ const SyllabusesProgram = () => {
     setIsCreateModalOpen(true);
   };
 
+  /**
+   * Kiểm tra trùng môn học, cảnh báo phân công liên khoa và tạo đề cương mới cho chương trình đào tạo.
+   * @param {object} values - Dữ liệu biểu mẫu tạo đề cương.
+   */
   const handleCreateSyllabus = async (values) => {
     const isSubjectDuplicate = syllabuses.some(
       (s) => s.subject_id === values.subject_obj || s.subject?.id === values.subject_obj,
@@ -259,6 +278,9 @@ const SyllabusesProgram = () => {
     },
   };
 
+  /**
+   * Áp dụng khoảng thời hạn biên soạn hàng loạt cho các đề cương đã chọn theo tùy chọn ghi đè.
+   */
   const handleApplyBulkDeadline = async () => {
     if (!bulkDates || bulkDates.length < 2)
       return message.warning("Vui lòng chọn ngày");

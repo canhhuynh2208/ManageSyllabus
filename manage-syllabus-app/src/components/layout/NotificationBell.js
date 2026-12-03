@@ -24,6 +24,13 @@ const mergeUniqueNotifications = (existing, incoming, prepend = false) => {
   });
 };
 
+/**
+ * Định dạng thời gian tạo thông báo sang dạng tương đối (phút/giờ trước)
+ * hoặc định dạng DD/MM/YYYY HH:mm nếu quá 24 giờ.
+ *
+ * @param {string} isoDate - Chuỗi thời gian ISO 8601.
+ * @returns {string} Chuỗi thời gian hiển thị cho người dùng.
+ */
 const formatNotificationTime = (isoDate) => {
   if (!isoDate) return "";
   const diffMin = dayjs().diff(dayjs(isoDate), "minute");
@@ -34,6 +41,9 @@ const formatNotificationTime = (isoDate) => {
   return dayjs(isoDate).format("DD/MM/YYYY HH:mm");
 };
 
+/**
+ * Hiển thị một dòng thông báo trong popover kèm dấu chấm chưa đọc và hỗ trợ chọn bằng bàn phím.
+ */
 const NotificationItemRow = ({ item, onClick }) => (
   <div
     role="button"
@@ -62,6 +72,10 @@ const NotificationItemRow = ({ item, onClick }) => (
   </div>
 );
 
+/**
+ * Component chuông thông báo trên header, hỗ trợ nhận thông báo realtime qua SSE,
+ * phân trang cuộn vô hạn và đánh dấu đã đọc.
+ */
 export const NotificationBell = ({ user }) => {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -75,6 +89,9 @@ export const NotificationBell = ({ user }) => {
   const scrollTimerRef = useRef(null);
   const isFetchingMoreRef = useRef(false);
 
+  /**
+   * Tải trang thông báo đầu tiên và đồng bộ lại số lượng chưa đọc.
+   */
   const fetchFirstPage = useCallback(async () => {
     if (!user) return;
     try {
@@ -91,6 +108,9 @@ export const NotificationBell = ({ user }) => {
     }
   }, [user]);
 
+  /**
+   * Tải trang thông báo kế tiếp khi cuộn xuống cuối danh sách và gộp không trùng lặp.
+   */
   const fetchNextPage = useCallback(async () => {
     if (!user || !hasMore || isFetchingMoreRef.current) return;
     isFetchingMoreRef.current = true;
@@ -196,6 +216,9 @@ export const NotificationBell = ({ user }) => {
     }
   };
 
+  /**
+   * Đánh dấu toàn bộ thông báo là đã đọc với cập nhật lạc quan trên giao diện.
+   */
   const handleMarkAllRead = async () => {
     if (unreadCount === 0) return;
     setItems((prev) => prev.map((x) => ({ ...x, is_read: true })));

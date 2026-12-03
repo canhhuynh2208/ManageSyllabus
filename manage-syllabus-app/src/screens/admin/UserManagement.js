@@ -35,6 +35,12 @@ import LazySelect from "../../components/common/LazySelect";
 const {Text} = Typography;
 const {Option} = Select;
 
+/**
+ * Lấy tên khoa hiển thị của giảng viên từ đối tượng khoa lồng nhau hoặc tra cứu theo ID trong danh sách khoa.
+ * @param {object} lecturer - Thông tin giảng viên gắn với tài khoản.
+ * @param {Array<object>} [facultyList=[]] - Danh sách khoa dùng để tra cứu dự phòng.
+ * @returns {string} Tên khoa hoặc chuỗi mặc định.
+ */
 const getFacultyDisplayName = (lecturer, facultyList = []) => {
   if (!lecturer) return "Chưa có khoa";
   if (lecturer.faculty?.name) return lecturer.faculty.name;
@@ -45,6 +51,9 @@ const getFacultyDisplayName = (lecturer, facultyList = []) => {
   return "Chưa có khoa";
 };
 
+/**
+ * Trang quản lý người dùng dành cho Quản trị viên, hỗ trợ tìm kiếm, lọc, phân quyền và bật/tắt trạng thái tài khoản.
+ */
 const UserManagement = () => {
   const nav = useNavigate();
   const [currentUser] = useContext(MyUserContext);
@@ -65,6 +74,11 @@ const UserManagement = () => {
   const [updating, setUpdating] = useState(false);
   const [form] = Form.useForm();
 
+  /**
+   * Tải danh sách người dùng theo trang và bộ lọc hiện tại.
+   * @param {number} [page=1] - Số trang cần tải.
+   * @param {object} [currentFilters=filters] - Bộ lọc từ khóa, vai trò và trạng thái hoạt động.
+   */
   const fetchUsers = async (page = 1, currentFilters = filters) => {
     try {
       setLoading(true);
@@ -174,6 +188,10 @@ const UserManagement = () => {
     });
   }, [editingUser, editModalVisible, form]);
 
+  /**
+   * Cập nhật thông tin và phân quyền người dùng, kèm hộp thoại xác nhận nếu hạ quyền Lãnh đạo Khoa.
+   * @param {object} values - Dữ liệu biểu mẫu chỉnh sửa người dùng.
+   */
   const handleUpdateSubmit = async (values) => {
     if (!editingUser) return;
 
@@ -271,6 +289,10 @@ const UserManagement = () => {
     await executeUpdate();
   };
 
+  /**
+   * Vô hiệu hóa tài khoản người dùng đã chọn (ngăn Quản trị viên tự vô hiệu hóa chính mình).
+   * @param {object} userRecord - Bản ghi người dùng cần vô hiệu hóa.
+   */
   const handleDeactivate = async (userRecord) => {
     if (!userRecord) return;
 
@@ -296,6 +318,10 @@ const UserManagement = () => {
     }
   };
 
+  /**
+   * Kích hoạt lại tài khoản người dùng đang bị vô hiệu hóa.
+   * @param {object} userRecord - Bản ghi người dùng cần kích hoạt.
+   */
   const handleActivate = async (userRecord) => {
     if (!userRecord) return;
 

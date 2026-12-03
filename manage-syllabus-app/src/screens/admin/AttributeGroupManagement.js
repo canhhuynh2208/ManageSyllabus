@@ -27,6 +27,9 @@ import {cleanWhitespace} from "../../utils/stringUtils";
 
 const {Text} = Typography;
 
+/**
+ * Trang quản lý nhóm danh mục lựa chọn (Attribute Group) và các giá trị tùy chọn con dùng trong đề cương.
+ */
 const AttributeGroupManagement = () => {
   const [user] = useContext(MyUserContext);
   const location = useLocation();
@@ -48,6 +51,9 @@ const AttributeGroupManagement = () => {
       ? "/specialist"
       : "/admin";
 
+  /**
+   * Tải toàn bộ danh sách nhóm danh mục lựa chọn từ máy chủ.
+   */
   const loadGroups = useCallback(async () => {
     setLoading(true);
     try {
@@ -75,6 +81,9 @@ const AttributeGroupManagement = () => {
     form.resetFields();
   };
 
+  /**
+   * Tạo mới nhóm danh mục kèm các giá trị khởi tạo hoặc cập nhật tên nhóm hiện có.
+   */
   const handleSaveGroup = async () => {
     try {
       const values = await form.validateFields();
@@ -125,6 +134,9 @@ const AttributeGroupManagement = () => {
     setEditingValue(null);
   };
 
+  /**
+   * Thêm một giá trị tùy chọn mới vào nhóm danh mục đang mở và cập nhật state cục bộ.
+   */
   const handleAddValue = async () => {
     const valText = cleanWhitespace(newValueName);
     if (!valText) {
@@ -163,6 +175,10 @@ const AttributeGroupManagement = () => {
     }
   };
 
+  /**
+   * Cập nhật tên của một giá trị tùy chọn trong nhóm danh mục đang mở.
+   * @param {number|string} valId - ID của giá trị cần cập nhật.
+   */
   const handleUpdateValue = async (valId) => {
     const newName = cleanWhitespace(editValueName);
     if (!newName) {

@@ -103,6 +103,9 @@ export const SpacingControls = ({
   </div>
 );
 
+/**
+ * Bộ điều khiển định dạng chữ (font, cỡ chữ, đậm/nghiêng/gạch chân, căn lề, màu sắc và giãn dòng).
+ */
 export const StyleControls = ({
   style = {},
   defaultStyle = {},

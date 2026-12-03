@@ -33,6 +33,9 @@ import {resolveMediaUrl} from "../../utils/mediaUtils";
 
 const {Title} = Typography;
 
+/**
+ * Trang chỉnh sửa chi tiết đề cương môn học, hỗ trợ ký nộp duyệt, phê duyệt, hủy duyệt, xuất DOCX và đồng bộ SSE theo thời gian thực.
+ */
 const SyllabusEdit = () => {
   const [notifyApi, notifyContextHolder] = notification.useNotification();
   const params = useParams();
@@ -78,6 +81,9 @@ const SyllabusEdit = () => {
   const canSignAndSubmit =
     (isSelfAuthored || isAdmin) && !isApproved && !isSubmitted;
 
+  /**
+   * Kiểm tra điều kiện hoàn thiện nội dung đề cương trước khi mở modal ký xác nhận và nộp duyệt.
+   */
   const handleStartSignAndSubmit = async () => {
     try {
       setCheckingValidation(true);
@@ -98,6 +104,10 @@ const SyllabusEdit = () => {
     }
   };
 
+  /**
+   * Gửi ảnh chữ ký của giảng viên để ký xác nhận và chuyển đề cương sang trạng thái chờ duyệt.
+   * @param {string} sigData - Dữ liệu ảnh chữ ký (base64 hoặc URL).
+   */
   const handleConfirmSignAndSubmit = async (sigData) => {
     try {
       setSigning(true);
@@ -128,6 +138,9 @@ const SyllabusEdit = () => {
     }
   };
 
+  /**
+   * Phê duyệt chính thức đề cương và tải lại dữ liệu chi tiết.
+   */
   const handleApproveSyllabus = async () => {
     try {
       setApproving(true);
@@ -145,6 +158,9 @@ const SyllabusEdit = () => {
     }
   };
 
+  /**
+   * Hủy phê duyệt đề cương kèm lý do yêu cầu chỉnh sửa và chuyển về trạng thái Bản nháp.
+   */
   const handleConfirmUnapproveSyllabus = async () => {
     if (!unapproveReason.trim()) {
       message.warning("Vui lòng nhập lý do hoặc các điểm cần chỉnh sửa!");
@@ -172,6 +188,9 @@ const SyllabusEdit = () => {
     }
   };
 
+  /**
+   * Tải xuống tệp Word (.docx) chính thức của đề cương đã được phê duyệt.
+   */
   const handleExportDocx = async () => {
     if (!isApproved) {
       message.warning(
@@ -214,6 +233,10 @@ const SyllabusEdit = () => {
     }
   };
 
+  /**
+   * Tải danh sách cột tùy biến của mẫu và các giá trị tương ứng của đề cương hiện tại vào store.
+   * @param {number|object} templateIdInput - ID mẫu đề cương hoặc đối tượng chứa trường id.
+   */
   const loadCustomData = async (templateIdInput) => {
     const targetTemplateId =
       typeof templateIdInput === "object"
@@ -241,6 +264,11 @@ const SyllabusEdit = () => {
     }
   };
 
+  /**
+   * Tải chi tiết đề cương từ máy chủ và khởi tạo hoặc hợp nhất dữ liệu vào store cục bộ.
+   * @param {string|number} id - ID của đề cương.
+   * @param {boolean} [isSync=false] - True nếu đang đồng bộ lại cấu trúc mẫu mà vẫn giữ dữ liệu đang soạn.
+   */
   const loadSyllabusDetail = async (id, isSync = false) => {
     try {
       setLoading(true);

@@ -27,6 +27,9 @@ import CleanInput from "../../components/common/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
 import LazySelect from "../../components/common/LazySelect";
 
+/**
+ * Màn hình quản lý danh sách biểu mẫu đề cương (tìm kiếm, tạo từ mẫu chuẩn, nhân bản, ban hành và xóa).
+ */
 const TemplateManagement = () => {
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(false);

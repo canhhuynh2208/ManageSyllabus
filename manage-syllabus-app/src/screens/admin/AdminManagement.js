@@ -11,6 +11,9 @@ import {
   TagsOutlined,
 } from "@ant-design/icons";
 
+/**
+ * Bảng điều khiển tổng quan dành cho Quản trị viên, cung cấp lối tắt đến các màn hình quản lý danh mục và hệ thống.
+ */
 const AdminManagement = () => {
   const navigate = useNavigate();
 

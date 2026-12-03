@@ -9,6 +9,9 @@ import {
 } from "@ant-design/icons";
 import {getMediaUrl} from "./headerFooterDefaults";
 
+/**
+ * Quy đổi cấu hình style đầu/cuối trang sang đối tượng CSS inline để xem trước sát khổ Word.
+ */
 const buildInlineStyle = (
   style = {},
   defaultAlign = "CENTER",
@@ -29,6 +32,9 @@ const buildInlineStyle = (
   };
 };
 
+/**
+ * Thay thế các macro ngày tháng ({DD}, {MM}, {YYYY}) bằng ngày hiện tại để hiển thị bản xem trước.
+ */
 const formatPreviewDate = (rawText) => {
   if (!rawText) {
     return {

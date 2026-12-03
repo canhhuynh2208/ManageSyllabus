@@ -11,7 +11,6 @@ from docx import Document
 from docx.enum.table import WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
-from lxml import etree
 
 from handlers.activity_utils import (
     build_schedule_activity_specs,

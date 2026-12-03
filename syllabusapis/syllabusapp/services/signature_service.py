@@ -69,7 +69,7 @@ class SignatureService:
 
         datas = rgba.getdata()
         new_data = []
-        for r, g, b, a in datas:
+        for r, g, b, _ in datas:
             min_c = min(r, g, b)
             max_c = max(r, g, b)
             is_neutral_light = min_c > 165 and (max_c - min_c) < 35

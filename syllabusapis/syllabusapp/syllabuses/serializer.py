@@ -399,6 +399,17 @@ class TextSubSectionSerializer(BaseSubSectionSerializer):
         model = TextSubSection
         fields = BaseSubSectionSerializer.Meta.fields + ['content', 'display_mode', 'place_holder']
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        from syllabuses.strategies import SUBJECT_LINKED_TEXT_FIELDS, resolve_subject_linked_value
+        if instance.code not in SUBJECT_LINKED_TEXT_FIELDS:
+            return data
+        main_sec = getattr(instance, 'main_section', None)
+        syllabus = getattr(main_sec, 'syllabus', None)
+        data['content'] = resolve_subject_linked_value(instance.code, syllabus)
+        data['display_mode'] = 'readonly'
+        return data
+
 class SelectionSubSectionSerializer(BaseSubSectionSerializer):
     selected_values = AttributeValueSerializer(many=True, read_only=True)
     attribute_group_id = serializers.IntegerField(source='attribute_group.id', read_only=True)
@@ -910,7 +921,7 @@ class SyllabusDetailSerializer(serializers.ModelSerializer):
             if not type_assessment_id:
                 continue
 
-            assessment, created = Assessment.objects.get_or_create(
+            assessment, _ = Assessment.objects.get_or_create(
                 syllabus=instance,
                 type_assessment_id=type_assessment_id
             )

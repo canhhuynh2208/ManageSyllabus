@@ -13,6 +13,9 @@ import CleanInput from "../../components/common/CleanInput";
 import {cleanFormData} from "../../utils/stringUtils";
 import LazySelect from "../../components/common/LazySelect";
 
+/**
+ * Trang quản lý danh mục chuyên ngành đào tạo theo từng Khoa, hỗ trợ tìm kiếm, lọc và thêm/sửa/xóa.
+ */
 const MajorManagement = () => {
   const [faculties, setFaculties] = useState([]);
   const [majors, setMajors] = useState([]);
@@ -34,6 +37,12 @@ const MajorManagement = () => {
     }
   };
 
+  /**
+   * Tải danh sách chuyên ngành có phân trang theo từ khóa tìm kiếm và bộ lọc Khoa.
+   * @param {number} [currentPage=1] - Số trang cần tải.
+   * @param {string} [query=""] - Từ khóa tìm kiếm.
+   * @param {number|string|null} [faculty=null] - ID Khoa cần lọc.
+   */
   const loadMajors = async (currentPage = 1, query = "", faculty = null) => {
     setLoading(true);
     try {
@@ -66,6 +75,10 @@ const MajorManagement = () => {
     return () => clearTimeout(timer);
   }, [searchText, facultyFilter]);
 
+  /**
+   * Chuẩn hóa dữ liệu và gửi yêu cầu tạo mới hoặc cập nhật chuyên ngành kèm thông tin Khoa trực thuộc.
+   * @param {object} rawValues - Dữ liệu thô từ biểu mẫu chuyên ngành.
+   */
   const handleSave = async (rawValues) => {
     const values = cleanFormData(rawValues);
     try {

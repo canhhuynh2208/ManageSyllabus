@@ -59,6 +59,9 @@ const useBlockPreview = (
   return { previewData, loading, error };
 };
 
+/**
+ * Gọi API preview-inline (debounce) và render cấu trúc AST đoạn văn/bảng của 1 TemplateBlock.
+ */
 const BlockInlinePreview = ({
   blockId,
   templateId,
@@ -66,6 +69,7 @@ const BlockInlinePreview = ({
   contentStyle,
   customColumns = [],
   columnWidthFormula = null,
+  onColumnWidthChange = null,
   debounceMs = 300,
   initialData = null,
   withContext = false,
@@ -149,6 +153,7 @@ const BlockInlinePreview = ({
                     key={i}
                     table={el}
                     columnWidthFormula={columnWidthFormula}
+                    onColumnWidthChange={onColumnWidthChange}
                     interactiveCellAlign={interactiveCellAlign}
                     cellAlignments={cellAlignments}
                     onCellAlignmentChange={onCellAlignmentChange}

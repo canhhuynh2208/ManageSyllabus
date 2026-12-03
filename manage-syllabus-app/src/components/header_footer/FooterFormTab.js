@@ -24,6 +24,9 @@ const hasToken = (text, tokenKey) => {
   return pattern.test(text);
 };
 
+/**
+ * Tính chỉ số ký tự trong ô input dựa theo tọa độ thả chuột (clientX) khi kéo thả token ngày tháng.
+ */
 const getDropCharIndex = (inputEl, clientX) => {
   if (!inputEl) return null;
   const rect = inputEl.getBoundingClientRect();

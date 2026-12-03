@@ -6,6 +6,11 @@ import SubSectionRenderer from "../../components/syllabus_form/SubSectionRendere
 import {useSyllabusStore} from "../../store/useSyllabusStore";
 import CustomColumnService from "../../services/customColumnService";
 
+/**
+ * Tìm số thứ tự buổi học bị trùng lặp đầu tiên trong một nhóm kế hoạch giảng dạy.
+ * @param {Array<object>} sessions - Danh sách các buổi giảng dạy.
+ * @returns {number|null} Số buổi bị trùng lặp hoặc null nếu hợp lệ.
+ */
 const findDuplicateInGroup = (sessions) => {
   const seenNos = new Set();
   for (const s of sessions || []) {
@@ -17,6 +22,11 @@ const findDuplicateInGroup = (sessions) => {
   return null;
 };
 
+/**
+ * Kiểm tra các block kế hoạch giảng dạy đã thay đổi để phát hiện nhóm có số buổi bị trùng lặp.
+ * @param {Array<object>} dirtyBlocks - Danh sách các block có thay đổi chưa lưu.
+ * @returns {{groupName: string, duplicateNo: number}|null} Thông tin nhóm và số buổi trùng, hoặc null.
+ */
 const findDuplicateScheduleGroup = (dirtyBlocks) => {
   for (const block of dirtyBlocks) {
     const code = block.data.code || block.data.reference_type;
@@ -33,6 +43,10 @@ const findDuplicateScheduleGroup = (dirtyBlocks) => {
   return null;
 };
 
+/**
+ * Lưu toàn bộ giá trị cột tùy biến đang lưu trong store lên máy chủ cho đề cương hiện tại.
+ * @param {string|number} syllabusId - ID của đề cương.
+ */
 const savePendingCustomValues = async (syllabusId) => {
   const customVals = useSyllabusStore.getState().customValues || {};
   const entries = Object.entries(customVals);
@@ -57,6 +71,10 @@ const savePendingCustomValues = async (syllabusId) => {
   }
 };
 
+/**
+ * Biểu mẫu chỉnh sửa các tiểu mục thuộc một mục chính của đề cương, kèm kiểm tra ràng buộc và lưu delta.
+ * @param {object} props - Thuộc tính component gồm syllabusId, mainSection và isApproved.
+ */
 const MainSectionForm = ({syllabusId, mainSection, isApproved = false}) => {
   const [form] = Form.useForm();
   const [isSaving, setIsSaving] = useState(false);
@@ -67,6 +85,9 @@ const MainSectionForm = ({syllabusId, mainSection, isApproved = false}) => {
     sub_sections: mainSection.sub_sections,
   };
 
+  /**
+   * Kiểm tra hợp lệ trọng số đánh giá, số buổi giảng dạy và gửi dữ liệu các tiểu mục thay đổi lên máy chủ.
+   */
   const handleSave = async () => {
     if (isApproved) {
       message.warning(

@@ -45,6 +45,11 @@ const FACULTY_ROLE_MAP = {
   lecturer: {label: "Giảng viên", color: "blue"},
 };
 
+/**
+ * Xác định nhãn vai trò chính và màu thẻ hiển thị tương ứng với tài khoản người dùng.
+ * @param {object} user - Thông tin người dùng hiện tại.
+ * @returns {{label: string, color: string}} Nhãn và màu hiển thị của vai trò.
+ */
 const getPrimaryRole = (user) => {
   if (user?.is_superuser || user?.user_role === "admin") {
     return {label: "Quản trị viên", color: "error"};
@@ -59,6 +64,11 @@ const getPrimaryRole = (user) => {
   return {label: "Giảng viên", color: "blue"};
 };
 
+/**
+ * Lấy tên Khoa hoặc đơn vị công tác hiển thị cho người dùng.
+ * @param {object} user - Thông tin người dùng hiện tại.
+ * @returns {string} Tên đơn vị hoặc chuỗi mặc định.
+ */
 const getDepartmentLabel = (user) => {
   if (user?.lecturer?.faculty?.name) {
     return user.lecturer.faculty.name;
@@ -72,6 +82,12 @@ const getDepartmentLabel = (user) => {
   return "Chưa cập nhật";
 };
 
+/**
+ * Tạo thẻ Tag mô tả quyền hạn thao tác trên đề cương của người dùng.
+ * @param {object} user - Thông tin người dùng hiện tại.
+ * @param {boolean} canApprove - Người dùng có quyền phê duyệt đề cương hay không.
+ * @returns {JSX.Element} Thẻ Tag hiển thị quyền hạn.
+ */
 const getSyllabusPermissionBadge = (user, canApprove) => {
   if (user?.user_role === "specialist") {
     return (
@@ -98,6 +114,9 @@ const getSyllabusPermissionBadge = (user, canApprove) => {
   );
 };
 
+/**
+ * Trang hồ sơ cá nhân cho phép xem/sửa thông tin tài khoản, đổi ảnh đại diện, đổi mật khẩu và quản lý chữ ký số.
+ */
 const User = () => {
   const [user, dispatch] = useContext(MyUserContext);
   const [editing, setEditing] = useState(false);
@@ -193,6 +212,10 @@ const User = () => {
     form.resetFields();
   };
 
+  /**
+   * Gửi yêu cầu đổi mật khẩu sau khi người dùng hoàn tất biểu mẫu.
+   * @param {{old_password: string, new_password: string}} values - Mật khẩu cũ và mới.
+   */
   const handleChangePassword = async (values) => {
     setPasswordLoading(true);
     try {
@@ -211,6 +234,11 @@ const User = () => {
     }
   };
 
+  /**
+   * Kiểm tra định dạng/dung lượng tệp ảnh và tải lên ảnh đại diện mới cho người dùng.
+   * @param {File} file - Tệp ảnh được chọn từ component Upload.
+   * @returns {Promise<boolean>} Luôn trả về false để ngăn Ant Design tự upload mặc định.
+   */
   const handleAvatarUpload = async (file) => {
     const isImage =
       file.type === "image/png" ||
@@ -249,6 +277,10 @@ const User = () => {
     return false;
   };
 
+  /**
+   * Làm sạch dữ liệu biểu mẫu và gửi yêu cầu cập nhật thông tin hồ sơ cá nhân.
+   * @param {object} rawValues - Dữ liệu thô từ biểu mẫu chỉnh sửa hồ sơ.
+   */
   const onFinish = async (rawValues) => {
     const values = cleanFormData(rawValues);
     setSubmitLoading(true);

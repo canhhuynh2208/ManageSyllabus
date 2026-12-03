@@ -19,6 +19,9 @@ const LOGO_ALIGN_OPTIONS = [
   { label: "Phải", value: "RIGHT" },
 ];
 
+/**
+ * Tab cấu hình phần đầu trang (Header): phụ lục, logo trường và các dòng tiêu đề song ngữ.
+ */
 const HeaderFormTab = ({
   header,
   setHeader,

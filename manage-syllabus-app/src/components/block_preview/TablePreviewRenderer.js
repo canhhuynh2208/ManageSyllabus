@@ -1,10 +1,24 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useMemo } from "react";
 import InteractiveTableCell from "./InteractiveTableCell";
 import { BatchAlignmentBar } from "./CellAlignmentPopover";
 import {
   getPercentages,
   getMinTableWidth,
 } from "./TablePreviewHelpers";
+import { parseWeights } from "../column_width/widthHelpers";
+import { useColumnDragResize } from "../column_width/useColumnDragResize";
+
+/**
+ * Xác định mảng trọng số khởi tạo cho bảng từ công thức hiện tại, phần trăm hoặc chia đều 12 cột.
+ */
+const resolveInitialWeights = (formula, percentages, numCols) => {
+  const parsed = parseWeights(formula);
+  if (parsed.length === numCols) return parsed;
+  if (Array.isArray(percentages) && percentages.length === numCols) {
+    return percentages.map((p) => Number(((p / 100) * 12).toFixed(1)));
+  }
+  return Array(numCols).fill(Number((12 / Math.max(numCols, 1)).toFixed(1)));
+};
 
 export const useTableSelection = (cellAlignments, onCellAlignmentChange) => {
   const [selectedCells, setSelectedCells] = useState([]);
@@ -61,6 +75,9 @@ export const TableRowsRenderer = ({
   onUpdateColumnLabel,
   onResetColumnLabel,
   onClosePopover,
+  numCols,
+  activeResizeCol,
+  onColumnResizeStart,
 }) => (
   <>
     {rows.map((row, ri) => {
@@ -80,6 +97,7 @@ export const TableRowsRenderer = ({
                 ri={ri}
                 ci={ci}
                 totalRows={rows.length}
+                numCols={numCols}
                 customPercentages={customPercentages}
                 isKeyValue={isKeyValue}
                 isMatrix={isMatrix}
@@ -97,6 +115,8 @@ export const TableRowsRenderer = ({
                 onUpdateColumnLabel={onUpdateColumnLabel}
                 onResetColumnLabel={onResetColumnLabel}
                 onClosePopover={onClosePopover}
+                activeResizeCol={activeResizeCol}
+                onColumnResizeStart={onColumnResizeStart}
               />
             );
           })}
@@ -106,9 +126,13 @@ export const TableRowsRenderer = ({
   </>
 );
 
+/**
+ * Hiển thị bảng xem trước tương tác, hỗ trợ căn lề ô, đổi nhãn tiêu đề và kéo viền đổi độ rộng cột.
+ */
 export const TableRenderer = ({
   table,
   columnWidthFormula,
+  onColumnWidthChange = null,
   interactiveCellAlign = false,
   cellAlignments = {},
   onCellAlignmentChange,
@@ -116,44 +140,66 @@ export const TableRenderer = ({
   onUpdateColumnLabel = null,
   onResetColumnLabel = null,
 }) => {
+  const tableRef = useRef(null);
   const { selectedCells, setSelectedCells, singlePopoverCell, setSinglePopoverCell, handleCellClick, handleBatchAlign, handleBatchClear } =
     useTableSelection(cellAlignments, onCellAlignmentChange);
 
-  if (!table || !table.rows) return null;
+  const hasRows = Boolean(table && table.rows);
   const isLegend = Boolean(
-    table.is_legend || (
-      table.rows?.[0]?.cells?.[0]?.text?.toLowerCase().includes("không đáp ứng")
+    hasRows && (
+      table.is_legend || table.rows?.[0]?.cells?.[0]?.text?.toLowerCase().includes("không đáp ứng")
     )
   );
-  const isBorderless = Boolean(table.borderless || isLegend);
+  const isBorderless = Boolean(hasRows && (table.borderless || isLegend));
   const isMatrix = Boolean(
-    table.is_matrix || (
-      table.rows?.[0]?.cells?.[0]?.text?.trim()?.toLowerCase() === "clos" &&
-      table.rows?.[0]?.cells?.slice(1).some((c) => (c.text || "").toLowerCase().includes("plo"))
+    hasRows && (
+      table.is_matrix || (
+        table.rows?.[0]?.cells?.[0]?.text?.trim()?.toLowerCase() === "clos" &&
+        table.rows?.[0]?.cells?.slice(1).some((c) => (c.text || "").toLowerCase().includes("plo"))
+      )
     )
   );
   const isSchedule = Boolean(
-    table.is_schedule ||
-    (table.rows?.[3]?.cells?.[0]?.text?.includes("(1)") && table.rows?.[0]?.cells?.length >= 5) ||
-    table.rows?.[0]?.cells?.[0]?.text?.toLowerCase()?.includes("tuần/buổi")
+    hasRows && (
+      table.is_schedule ||
+      (table.rows?.[3]?.cells?.[0]?.text?.includes("(1)") && table.rows?.[0]?.cells?.length >= 5) ||
+      table.rows?.[0]?.cells?.[0]?.text?.toLowerCase()?.includes("tuần/buổi")
+    )
   );
-  const isCenterTable = isMatrix || isLegend || (table.alignment || "").toLowerCase() === "center";
-  const numCols = Math.max(...(table.rows || []).map((r) => (r.cells || []).reduce((acc, c) => acc + (c.colspan || 1), 0)), 1);
+  const isCenterTable = isMatrix || isLegend || (table?.alignment || "").toLowerCase() === "center";
+  const numCols = hasRows
+    ? Math.max(...(table.rows || []).map((r) => (r.cells || []).reduce((acc, c) => acc + (c.colspan || 1), 0)), 1)
+    : 1;
   const isKeyValue = numCols === 2 && !isBorderless && !isMatrix && !isSchedule;
   const customPercentages = getPercentages(isBorderless, isMatrix, columnWidthFormula, numCols);
+  const canResizeColumns = Boolean(onColumnWidthChange && !isBorderless && !isMatrix && !isLegend && numCols >= 2);
+  const baseWeights = useMemo(
+    () => resolveInitialWeights(columnWidthFormula, customPercentages, numCols),
+    [columnWidthFormula, customPercentages, numCols]
+  );
+  const { dragPercentages, activeIndex, startResize } = useColumnDragResize({
+    containerRef: tableRef,
+    weights: baseWeights,
+    disabled: !canResizeColumns,
+    onCommit: onColumnWidthChange,
+  });
+
+  if (!hasRows) return null;
+
+  const effectivePercentages = dragPercentages || customPercentages;
   const minTableWidth = isLegend ? "auto" : isSchedule ? "900px" : getMinTableWidth(isBorderless, isMatrix, numCols);
-  const isFixedLayout = Boolean(customPercentages || isKeyValue || isMatrix);
+  const isFixedLayout = Boolean(effectivePercentages || isKeyValue || isMatrix);
 
   return (
     <div className={`overflow-x-auto custom-thin-scrollbar ${isCenterTable ? "w-full flex justify-center my-2 pb-1" : isBorderless ? "w-auto my-1" : "w-full my-2 pb-1"}`}>
       {interactiveCellAlign && selectedCells.length > 1 && (
         <BatchAlignmentBar count={selectedCells.length} onAlign={handleBatchAlign} onClear={handleBatchClear} onDeselect={() => setSelectedCells([])} />
       )}
-      <table style={{ width: isBorderless || isMatrix ? "auto" : "100%", minWidth: minTableWidth, borderCollapse: "collapse", tableLayout: isFixedLayout ? "fixed" : "auto", margin: isCenterTable ? "0 auto" : undefined }}>
+      <table ref={tableRef} style={{ width: isBorderless || isMatrix ? "auto" : "100%", minWidth: minTableWidth, borderCollapse: "collapse", tableLayout: isFixedLayout ? "fixed" : "auto", margin: isCenterTable ? "0 auto" : undefined }}>
         <tbody>
           <TableRowsRenderer
             rows={table.rows}
-            customPercentages={customPercentages}
+            customPercentages={effectivePercentages}
             isKeyValue={isKeyValue}
             isMatrix={isMatrix}
             isBorderless={isBorderless}
@@ -189,6 +235,9 @@ export const TableRenderer = ({
             onUpdateColumnLabel={onUpdateColumnLabel}
             onResetColumnLabel={onResetColumnLabel}
             onClosePopover={() => setSinglePopoverCell(null)}
+            numCols={numCols}
+            activeResizeCol={activeIndex}
+            onColumnResizeStart={canResizeColumns ? startResize : null}
           />
         </tbody>
       </table>

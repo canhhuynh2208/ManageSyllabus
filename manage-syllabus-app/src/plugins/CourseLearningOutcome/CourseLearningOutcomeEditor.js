@@ -13,6 +13,9 @@ const {TextArea} = Input;
 
 const EMPTY_ARRAY = [];
 
+/**
+ * Hàng hiển thị và chỉnh sửa nội dung cùng các cột tùy biến của một chuẩn đầu ra học phần (CLO).
+ */
 const CloItemRow = ({
   clo,
   coIdx,
@@ -77,6 +80,9 @@ const CloItemRow = ({
   );
 };
 
+/**
+ * Bảng ma trận ánh xạ và nhập trọng số (1–5) giữa các CLO với các chuẩn đầu ra chương trình (PLO) đã gán cho CO.
+ */
 const CloPloMatrix = ({
   cloReferenceData,
   coReferenceData,
@@ -214,6 +220,10 @@ const CloPloMatrix = ({
   );
 };
 
+/**
+ * Trình chỉnh sửa chuẩn đầu ra học phần (CLO) phân theo từng mục tiêu (CO),
+ * tự đồng bộ danh sách CO từ store và hiển thị ma trận CLO–PLO.
+ */
 const CourseLearningOutcomeEditor = ({item, basePath}) => {
   const [ploOptions, setPloOptions] = useState([]);
 

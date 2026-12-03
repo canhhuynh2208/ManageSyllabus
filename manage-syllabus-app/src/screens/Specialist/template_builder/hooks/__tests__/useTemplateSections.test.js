@@ -160,4 +160,31 @@ describe('useTemplateSections', () => {
     expect(setMeta).toHaveBeenCalledWith({ name: 'Tpl 2' });
     expect(onMarkDirty).toHaveBeenCalledTimes(1);
   });
+
+  test('blocks removing protected reference sub_section and main_section containing reference', () => {
+    const setSections = jest.fn();
+    const onMarkDirty = jest.fn();
+    const sectionsWithRef = [
+      {
+        id: 'sec-ref',
+        name: 'Hệ thống',
+        position: 1,
+        sub_sections: [
+          { id: 'sub-credit', name: 'Số tín chỉ', type: 'reference', position: 1 },
+          { id: 'sub-code', code: 'subject_code', name: 'Mã môn học', type: 'text', position: 2 },
+        ],
+      },
+    ];
+    const { result } = renderHook(() =>
+      useTemplateSections(sectionsWithRef, setSections, { name: 'Tpl' }, jest.fn(), onMarkDirty),
+    );
+
+    act(() => {
+      result.current.handleRemoveSubSection('sec-ref', 'sub-credit');
+      result.current.handleRemoveSubSection('sec-ref', 'sub-code');
+      result.current.handleRemoveMainSection('sec-ref');
+    });
+    expect(setSections).not.toHaveBeenCalled();
+    expect(onMarkDirty).not.toHaveBeenCalled();
+  });
 });

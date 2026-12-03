@@ -5,7 +5,6 @@ import {
   FileTextOutlined,
   FormatPainterOutlined,
 } from "@ant-design/icons";
-import TableColumnWidthControl from "../column_width/TableColumnWidthControl";
 import CustomColumnService from "../../services/customColumnService";
 import {
   TABLE_DEFAULT_COLUMNS,
@@ -36,6 +35,9 @@ const MOBILE_VIEW_TABS = [
   { label: "Xem trước", value: "preview" },
 ];
 
+/**
+ * Drawer tùy chỉnh định dạng, cột tùy biến, căn lề và kéo viền độ rộng cột cho từng TemplateBlock.
+ */
 export const BlockFormatDrawer = ({
   open,
   visible,
@@ -591,18 +593,6 @@ export const BlockFormatDrawer = ({
               isScheduleBlock={isScheduleBlock}
             />
           )}
-
-          {isTableBlock && supportsCustomColumn && (
-            <div>
-              <TableColumnWidthControl
-                columns={effectiveTableCols}
-                tableCode={tableCode}
-                defaultFormula={effectiveDefaultFormula}
-                value={columnWidthFormula}
-                onChange={setColumnWidthFormula}
-              />
-            </div>
-          )}
         </div>
 
         <BlockLivePreviewPane
@@ -612,6 +602,12 @@ export const BlockFormatDrawer = ({
           contentStyle={contentStyle}
           draftCustomColumns={draftCustomColumns}
           columnWidthFormula={columnWidthFormula}
+          onColumnWidthChange={isTableBlock && supportsCustomColumn ? setColumnWidthFormula : null}
+          onResetColumnWidth={
+            isTableBlock && supportsCustomColumn
+              ? () => setColumnWidthFormula(effectiveDefaultFormula)
+              : null
+          }
           isTableBlock={isTableBlock}
           displayType={displayType}
           textFormat={textFormat}

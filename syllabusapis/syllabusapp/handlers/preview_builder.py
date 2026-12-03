@@ -283,7 +283,6 @@ class PreviewBuilder:
         """Tuần tự hóa phần tử w:tbl sang dict gồm các hàng, ô và cờ loại."""
         rows = []
         for idx, tr in enumerate(tbl_elem.findall(wtag("tr"))):
-            is_header = idx == 0 or tr.find(f".//{{{W_NS}}}tblHeader") is not None
             is_header = idx == 0 or tr.find(f".//{wtag('tblHeader')}") is not None
             cells = [cls._serialize_cell(tc, is_header) for tc in tr.findall(wtag("tc"))]
             rows.append({"is_header": is_header, "cells": cells})
@@ -296,7 +295,6 @@ class PreviewBuilder:
             and "clos" in first_cell_text.strip().lower()
             and any("plo" in c.get("text", "").lower() for c in rows[0]["cells"][1:])
         )
-        jc_el = tbl_elem.find(f".//{{{W_NS}}}tblPr/{{{W_NS}}}jc")
         jc_el = tbl_elem.find(f".//{wtag('tblPr')}/{wtag('jc')}")
         tbl_alignment = "CENTER" if (is_matrix or is_legend) else (jc_el.get(wtag("val"), "LEFT").upper() if jc_el is not None else "LEFT")
         return {
@@ -352,7 +350,6 @@ class PreviewBuilder:
         first_run = paragraphs[0]["runs"][0] if paragraphs and paragraphs[0]["runs"] else {}
         alignment = paragraphs[0]["alignment"] if paragraphs else "LEFT"
 
-        shd = tc_elem.find(f".//{{{W_NS}}}shd")
         shd = tc_elem.find(f".//{wtag('shd')}")
         fill = shd.get(wtag("fill")) if shd is not None else None
         bg_color = f"#{fill}" if fill and fill.lower() not in {"auto", "none", "ffffff"} else None

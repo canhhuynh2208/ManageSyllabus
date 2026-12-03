@@ -91,6 +91,9 @@ export const buildScheduleDefaultColumns = (activityTypes) => {
   return cols;
 };
 
+/**
+ * Tạo chuỗi công thức độ rộng cột mặc định cho bảng Kế hoạch giảng dạy dựa trên danh sách hoạt động.
+ */
 export const buildScheduleDefaultWidthFormula = (activityTypes) => {
   const items =
     Array.isArray(activityTypes) && activityTypes.length > 0

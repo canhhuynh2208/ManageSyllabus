@@ -19,6 +19,9 @@ const toRoman = (num) => {
   return 0 <= idx && idx < romanNumerals.length ? romanNumerals[idx] : String(num);
 };
 
+/**
+ * Thẻ hiển thị 1 mục lớn (MainSection) có thể kéo thả sắp xếp; ẩn nút xóa nếu chứa tiểu mục không thể xóa.
+ */
 const SortableMainSectionCard = ({
   section,
   index,
@@ -66,8 +69,15 @@ const SortableMainSectionCard = ({
     e.target.blur();
   };
 
+  const PROTECTED_SYSTEM_CODES = new Set(["subject_name_vi", "subject_code"]);
   const roman = toRoman(index + 1);
   const subs = section.sub_sections || [];
+  const hasProtectedBlock = subs.some((sub) => {
+    const matched = blockMap[sub.code] || blockMap[sub.name];
+    const resolvedType = (matched?.block_type || sub.type || "").toLowerCase();
+    const resolvedCode = String(sub.code || matched?.config?.code || matched?.code || "").trim();
+    return resolvedType === "reference" || PROTECTED_SYSTEM_CODES.has(resolvedCode);
+  });
 
   return (
     <div ref={setNodeRef} style={style} className="mb-6">
@@ -130,15 +140,17 @@ const SortableMainSectionCard = ({
               </Button>
             </Tooltip>
 
-            <Popconfirm
-              title="Xóa toàn bộ Phần lớn này?"
-              description="Toàn bộ các mục con bên trong cũng sẽ bị xóa khỏi đề cương."
-              okText="Xóa"
-              cancelText="Hủy"
-              onConfirm={() => onRemoveSection(section.id)}
-            >
-              <Button danger type="text" icon={<DeleteOutlined />} title="Xóa phần lớn" />
-            </Popconfirm>
+            {!hasProtectedBlock && (
+              <Popconfirm
+                title="Xóa toàn bộ Phần lớn này?"
+                description="Toàn bộ các mục con bên trong cũng sẽ bị xóa khỏi đề cương."
+                okText="Xóa"
+                cancelText="Hủy"
+                onConfirm={() => onRemoveSection(section.id)}
+              >
+                <Button danger type="text" icon={<DeleteOutlined />} title="Xóa phần lớn" />
+              </Popconfirm>
+            )}
           </Space>
         }
       >

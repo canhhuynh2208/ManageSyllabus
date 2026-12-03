@@ -35,6 +35,9 @@ const SPACING_PRESETS = [
   { label: "Thoáng (1.5 · 4/4pt)", value: { line_spacing: 1.5, space_before_pt: 4, space_after_pt: 4 } },
 ];
 
+/**
+ * Cập nhật hoặc xóa thuộc tính style theo khóa khi giá trị rỗng.
+ */
 const updateStyleKey = (prev, key, val) => {
   const next = { ...prev };
   if (val === undefined || val === null || val === "") {

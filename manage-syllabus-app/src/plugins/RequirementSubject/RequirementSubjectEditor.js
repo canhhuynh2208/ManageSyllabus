@@ -8,6 +8,9 @@ import LazySelect from "../../components/common/LazySelect";
 
 const EMPTY_ARRAY = [];
 
+/**
+ * Nhãn hiển thị mã và tên một môn học điều kiện kèm nút xóa.
+ */
 const SubjectBadge = ({item, onRemove}) => {
   const displayText =
     item.subject_code && item.subject_name
@@ -34,6 +37,9 @@ const SubjectBadge = ({item, onRemove}) => {
   );
 };
 
+/**
+ * Ô tìm kiếm môn học dạng thẻ dùng LazySelect để chọn thêm môn điều kiện.
+ */
 const SubjectSearchTag = ({onSelect, onCancel}) => {
   return (
     <div className="flex items-center bg-white border border-blue-400 rounded-full pl-3 pr-1 h-8 shadow-sm">
@@ -68,6 +74,9 @@ const SubjectSearchTag = ({onSelect, onCancel}) => {
   );
 };
 
+/**
+ * Thẻ hiển thị nhóm môn học theo một loại điều kiện và thao tác thêm hoặc xóa môn.
+ */
 const RequirementGroupCard = ({
   reqType,
   items,
@@ -120,6 +129,10 @@ const RequirementGroupCard = ({
   );
 };
 
+/**
+ * Trình chỉnh sửa danh sách môn học điều kiện phân nhóm theo loại điều kiện,
+ * chặn trùng lặp hoặc tự tham chiếu môn hiện tại và hỗ trợ cột tùy biến.
+ */
 const RequirementSubjectEditor = ({item, basePath}) => {
   const [reqTypeRawData, setReqTypeRawData] = useState([]);
 
