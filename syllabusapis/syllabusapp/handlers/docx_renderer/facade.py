@@ -5,6 +5,7 @@ import os
 import logging
 from docx import Document
 
+from handlers.docx_utils import get_or_add_xml, wtag
 from handlers.header_footer_renderer import HeaderFooterRenderer
 from syllabuses.models import Syllabus, TemplateBlock, TemplateSyllabus, CustomColumn
 
@@ -276,13 +277,8 @@ class ShellDocxRenderer:
             settings_el = doc.settings.element
         except Exception:
             return
-        tag = f"{{{W_NS}}}updateFields"
-        existing = settings_el.find(tag)
-        if existing is None:
-            from lxml import etree
-
-            existing = etree.SubElement(settings_el, tag)
-        existing.set(f"{{{W_NS}}}val", "true")
+        existing = get_or_add_xml(settings_el, "updateFields")
+        existing.set(wtag("val"), "true")
 
     @staticmethod
     def _clear_hf_part(part) -> None:
@@ -312,9 +308,9 @@ class ShellDocxRenderer:
         """Xóa toàn bộ nội dung body nhưng bảo toàn thẻ sectPr ở cuối và làm sạch header/footer cũ."""
         self._clear_section_headers_footers(doc)
         body = doc._body._element
-        sect_pr = body.find(f"{{{W_NS}}}sectPr")
+        sect_pr = body.find(wtag("sectPr"))
         if sect_pr is not None:
-            pg_num = sect_pr.find(f"{{{W_NS}}}pgNumType")
+            pg_num = sect_pr.find(wtag("pgNumType"))
             if pg_num is not None:
                 sect_pr.remove(pg_num)
         for child in list(body):

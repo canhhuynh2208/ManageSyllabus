@@ -4,7 +4,7 @@ from lxml import etree
 
 from handlers.docx_renderer.block_processor import BlockProcessor
 from handlers.docx_renderer.facade import ShellDocxRenderer
-from handlers.docx_renderer.xml_helpers import W_NS
+from handlers.docx_utils import wtag
 from handlers.sample_data import build_sample_context
 from syllabuses.models import Syllabus, TemplateBlock
 
@@ -175,11 +175,11 @@ class PreviewBuilder:
     @classmethod
     def _serialize_paragraph(cls, p_elem: etree._Element) -> dict:
         """Tuần tự hóa phần tử w:p sang dict gồm căn lề, giãn dòng và runs."""
-        pPr = p_elem.find(f"{{{W_NS}}}pPr")
+        pPr = p_elem.find(wtag("pPr"))
         alignment = cls._extract_alignment(pPr)
         line_spacing, space_before, space_after = cls._extract_spacing(pPr)
 
-        runs = [cls._serialize_run(r) for r in p_elem.findall(f"{{{W_NS}}}r")]
+        runs = [cls._serialize_run(r) for r in p_elem.findall(wtag("r"))]
         full_text = "".join(r.get("text", "") for r in runs)
         if "ma trận tích hợp" in full_text.lower():
             alignment = "CENTER"
@@ -197,10 +197,10 @@ class PreviewBuilder:
         """Trích xuất giá trị căn lề văn bản từ phần tử w:pPr."""
         if pPr is None:
             return "LEFT"
-        jc = pPr.find(f"{{{W_NS}}}jc")
+        jc = pPr.find(wtag("jc"))
         if jc is None:
             return "LEFT"
-        val = jc.get(f"{{{W_NS}}}val", "").lower()
+        val = jc.get(wtag("val"), "").lower()
         if val in {"both", "justify"}:
             return "JUSTIFY"
         if val == "center":
@@ -214,13 +214,13 @@ class PreviewBuilder:
         """Extract spacing từ pPr. Fallback theo Word Normal mặc định (1.0, 0, 0)."""
         if pPr is None:
             return 1.0, 0.0, 0.0
-        spacing = pPr.find(f"{{{W_NS}}}spacing")
+        spacing = pPr.find(wtag("spacing"))
         if spacing is None:
             return 1.0, 0.0, 0.0
 
-        line_val = spacing.get(f"{{{W_NS}}}line")
-        before_val = spacing.get(f"{{{W_NS}}}before")
-        after_val = spacing.get(f"{{{W_NS}}}after")
+        line_val = spacing.get(wtag("line"))
+        before_val = spacing.get(wtag("before"))
+        after_val = spacing.get(wtag("after"))
 
         line = round(int(line_val) / 240, 2) if line_val and line_val.isdigit() else 1.0
         before = round(int(before_val) / 20, 1) if before_val and before_val.isdigit() else 0.0
@@ -237,8 +237,8 @@ class PreviewBuilder:
                 parts.append(child.text or "")
             elif local == "br":
                 parts.append("\n")
-        text = "".join(parts) if parts else "".join(t.text or "" for t in r_elem.findall(f"{{{W_NS}}}t"))
-        rPr = r_elem.find(f"{{{W_NS}}}rPr")
+        text = "".join(parts) if parts else "".join(t.text or "" for t in r_elem.findall(wtag("t")))
+        rPr = r_elem.find(wtag("rPr"))
         if rPr is None:
             return {
                 "text": text, "font_name": None, "font_size_pt": None,
@@ -246,17 +246,17 @@ class PreviewBuilder:
             }
 
         font_name = cls._extract_font(rPr)
-        sz_el = rPr.find(f"{{{W_NS}}}sz")
-        font_size_pt = int(sz_el.get(f"{{{W_NS}}}val")) / 2 if sz_el is not None and sz_el.get(f"{{{W_NS}}}val", "").isdigit() else None
+        sz_el = rPr.find(wtag("sz"))
+        font_size_pt = int(sz_el.get(wtag("val"))) / 2 if sz_el is not None and sz_el.get(wtag("val"), "").isdigit() else None
 
-        bold = rPr.find(f"{{{W_NS}}}b") is not None and rPr.find(f"{{{W_NS}}}b").get(f"{{{W_NS}}}val") not in {"0", "false"}
-        italic = rPr.find(f"{{{W_NS}}}i") is not None and rPr.find(f"{{{W_NS}}}i").get(f"{{{W_NS}}}val") not in {"0", "false"}
-        underline = rPr.find(f"{{{W_NS}}}u") is not None and rPr.find(f"{{{W_NS}}}u").get(f"{{{W_NS}}}val") not in {"none", "0"}
+        bold = rPr.find(wtag("b")) is not None and rPr.find(wtag("b")).get(wtag("val")) not in {"0", "false"}
+        italic = rPr.find(wtag("i")) is not None and rPr.find(wtag("i")).get(wtag("val")) not in {"0", "false"}
+        underline = rPr.find(wtag("u")) is not None and rPr.find(wtag("u")).get(wtag("val")) not in {"none", "0"}
 
-        color_el = rPr.find(f"{{{W_NS}}}color")
+        color_el = rPr.find(wtag("color"))
         color = None
         if color_el is not None:
-            val = color_el.get(f"{{{W_NS}}}val")
+            val = color_el.get(wtag("val"))
             if val and val.lower() != "auto":
                 color = f"#{val}"
 
@@ -273,18 +273,19 @@ class PreviewBuilder:
     @staticmethod
     def _extract_font(rPr: etree._Element) -> str | None:
         """Trích xuất tên font ưu tiên từ phần tử w:rFonts trong w:rPr."""
-        rFonts = rPr.find(f"{{{W_NS}}}rFonts")
+        rFonts = rPr.find(wtag("rFonts"))
         if rFonts is None:
             return None
-        return rFonts.get(f"{{{W_NS}}}ascii") or rFonts.get(f"{{{W_NS}}}hAnsi") or rFonts.get(f"{{{W_NS}}}cs")
+        return rFonts.get(wtag("ascii")) or rFonts.get(wtag("hAnsi")) or rFonts.get(wtag("cs"))
 
     @classmethod
     def _serialize_table(cls, tbl_elem: etree._Element) -> dict:
         """Tuần tự hóa phần tử w:tbl sang dict gồm các hàng, ô và cờ loại."""
         rows = []
-        for idx, tr in enumerate(tbl_elem.findall(f"{{{W_NS}}}tr")):
+        for idx, tr in enumerate(tbl_elem.findall(wtag("tr"))):
             is_header = idx == 0 or tr.find(f".//{{{W_NS}}}tblHeader") is not None
-            cells = [cls._serialize_cell(tc, is_header) for tc in tr.findall(f"{{{W_NS}}}tc")]
+            is_header = idx == 0 or tr.find(f".//{wtag('tblHeader')}") is not None
+            cells = [cls._serialize_cell(tc, is_header) for tc in tr.findall(wtag("tc"))]
             rows.append({"is_header": is_header, "cells": cells})
         cls._compute_rowspans(rows)
         first_cell_text = rows[0]["cells"][0].get("text", "") if rows and rows[0]["cells"] else ""
@@ -296,7 +297,8 @@ class PreviewBuilder:
             and any("plo" in c.get("text", "").lower() for c in rows[0]["cells"][1:])
         )
         jc_el = tbl_elem.find(f".//{{{W_NS}}}tblPr/{{{W_NS}}}jc")
-        tbl_alignment = "CENTER" if (is_matrix or is_legend) else (jc_el.get(f"{{{W_NS}}}val", "LEFT").upper() if jc_el is not None else "LEFT")
+        jc_el = tbl_elem.find(f".//{wtag('tblPr')}/{wtag('jc')}")
+        tbl_alignment = "CENTER" if (is_matrix or is_legend) else (jc_el.get(wtag("val"), "LEFT").upper() if jc_el is not None else "LEFT")
         return {
             "type": "table",
             "rows": rows,
@@ -306,8 +308,21 @@ class PreviewBuilder:
             "alignment": tbl_alignment,
         }
 
+    # [Kỹ thuật: Extract Method] Tách bước đếm số hàng gộp dọc của 1 ô giúp
+    # _compute_rowspans giảm từ 3 cấp for lồng nhau xuống còn 2 cấp rõ ràng.
     @staticmethod
-    def _compute_rowspans(rows: list[dict]) -> None:
+    def _measure_vertical_span(rows: list[dict], start_row_idx: int, start_col: int) -> int:
+        """Đếm số hàng liên tiếp phía dưới tiếp nối vMerge tại cùng cột lưới."""
+        span = 1
+        for next_row in rows[start_row_idx + 1:]:
+            match = next((c for c in next_row["cells"] if c.get("_grid_col") == start_col), None)
+            if not match or not match.get("v_merge_continue"):
+                break
+            span += 1
+        return span
+
+    @classmethod
+    def _compute_rowspans(cls, rows: list[dict]) -> None:
         """Tính toán rowspan và vị trí cột lưới cho các ô gộp dọc."""
         if not rows:
             return
@@ -320,14 +335,7 @@ class PreviewBuilder:
             for cell in row["cells"]:
                 if cell.get("v_merge_continue"):
                     continue
-                start_c = cell["_grid_col"]
-                span = 1
-                for next_row in rows[i + 1:]:
-                    match = next((c for c in next_row["cells"] if c.get("_grid_col") == start_c), None)
-                    if not match or not match.get("v_merge_continue"):
-                        break
-                    span += 1
-                cell["rowspan"] = span
+                cell["rowspan"] = cls._measure_vertical_span(rows, i, cell["_grid_col"])
         for r in rows:
             for cell in r["cells"]:
                 cell["grid_col"] = cell.pop("_grid_col", 0)
@@ -335,7 +343,7 @@ class PreviewBuilder:
     @classmethod
     def _serialize_cell(cls, tc_elem: etree._Element, is_header: bool) -> dict:
         """Tuần tự hóa ô bảng w:tc gồm đoạn văn, nền, bảng lồng và gộp ô."""
-        paragraphs = [cls._serialize_paragraph(p) for p in tc_elem.findall(f"{{{W_NS}}}p")]
+        paragraphs = [cls._serialize_paragraph(p) for p in tc_elem.findall(wtag("p"))]
         text = "\n".join(
             "".join(r["text"] for r in p["runs"])
             for p in paragraphs
@@ -345,22 +353,23 @@ class PreviewBuilder:
         alignment = paragraphs[0]["alignment"] if paragraphs else "LEFT"
 
         shd = tc_elem.find(f".//{{{W_NS}}}shd")
-        fill = shd.get(f"{{{W_NS}}}fill") if shd is not None else None
+        shd = tc_elem.find(f".//{wtag('shd')}")
+        fill = shd.get(wtag("fill")) if shd is not None else None
         bg_color = f"#{fill}" if fill and fill.lower() not in {"auto", "none", "ffffff"} else None
 
-        nested_tbl = tc_elem.find(f"{{{W_NS}}}tbl")
+        nested_tbl = tc_elem.find(wtag("tbl"))
         nested_table = cls._serialize_table(nested_tbl) if nested_tbl is not None else None
 
-        tcPr = tc_elem.find(f"{{{W_NS}}}tcPr")
+        tcPr = tc_elem.find(wtag("tcPr"))
         v_merge_continue = False
         colspan = 1
         if tcPr is not None:
-            vmerge = tcPr.find(f"{{{W_NS}}}vMerge")
-            if vmerge is not None and vmerge.get(f"{{{W_NS}}}val", "continue") != "restart":
+            vmerge = tcPr.find(wtag("vMerge"))
+            if vmerge is not None and vmerge.get(wtag("val"), "continue") != "restart":
                 v_merge_continue = True
-            grid_span = tcPr.find(f"{{{W_NS}}}gridSpan")
+            grid_span = tcPr.find(wtag("gridSpan"))
             if grid_span is not None:
-                span_val = grid_span.get(f"{{{W_NS}}}val", "")
+                span_val = grid_span.get(wtag("val"), "")
                 if span_val.isdigit():
                     colspan = int(span_val)
 

@@ -5,7 +5,7 @@ import {AgGridReact} from "ag-grid-react";
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-alpine.css";
 import "./styles.css";
-import {cleanWhitespace, formatTypingWhitespace} from "../../utils/stringUtils";
+import {cleanWhitespace} from "../../utils/stringUtils";
 
 const NO_ROWS_TEMPLATE = `
   <div style="padding: 24px 16px 42px 16px; text-align: center; color: #64748b; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%;">
@@ -24,10 +24,7 @@ const CustomHeader = (props) => {
         variant="borderless"
         value={props.displayName}
         onChange={(e) =>
-          props.onNameChange(
-            props.column.getColDef().field,
-            formatTypingWhitespace(e.target.value)
-          )
+          props.onNameChange(props.column.getColDef().field, e.target.value)
         }
         onBlur={(e) =>
           props.onNameChange(
@@ -54,18 +51,14 @@ const CustomHeader = (props) => {
 
 const CustomCell = (props) => {
   const handleChange = (e) => {
-    props.onCellChange(
-      props.data.id,
-      props.colDef.field,
-      formatTypingWhitespace(e.target.value, true)
-    );
+    props.onCellChange(props.data.id, props.colDef.field, e.target.value);
   };
 
   const handleBlur = (e) => {
     props.onCellChange(
       props.data.id,
       props.colDef.field,
-      cleanWhitespace(e.target.value, true)
+      cleanWhitespace(e.target.value)
     );
   };
 

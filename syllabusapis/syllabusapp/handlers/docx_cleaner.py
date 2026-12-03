@@ -43,11 +43,7 @@ from dataclasses import dataclass
 
 from lxml import etree
 
-W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
-
-def _wtag(name: str) -> str:
-    """Tạo qualified tag name theo namespace Word."""
-    return f'{{{W_NS}}}{name}'
+from handlers.docx_utils import W_NS, wtag as _wtag
 
 _STRIP_FROM_RPR: frozenset = frozenset([
     _wtag('sz'),

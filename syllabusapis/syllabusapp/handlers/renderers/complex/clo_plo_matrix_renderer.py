@@ -48,16 +48,24 @@ class CLOPLOMatrixSubRenderer(BaseSubRenderer):
         run.font.name = "Times New Roman"
         return p
 
+    # [Kỹ thuật: Set Comprehension + Extract Method] Thu thập plo_id duy nhất
+    # bằng set comprehension giúp loại bỏ 3 vòng for lồng nhau trong _create_matrix_table.
+    @staticmethod
+    def _collect_sorted_plo_ids(groups: list) -> list:
+        """Trích xuất danh sách plo_id duy nhất đã sắp xếp từ các nhóm CLO."""
+        plo_ids = {
+            p["plo_id"]
+            for g in groups
+            for c in (g.get("clos") or [])
+            for p in (c.get("plos") or [])
+            if p.get("plo_id") is not None
+        }
+        return sorted(plo_ids) or [1, 2, 3]
+
     @classmethod
     def _create_matrix_table(cls, doc: Document, groups: list):
         """Tạo bảng ma trận CLO-PLO mới dựa trên danh sách PLO."""
-        plo_ids = set()
-        for g in groups:
-            for c in (g.get("clos") or []):
-                for p in (c.get("plos") or []):
-                    if p.get("plo_id") is not None:
-                        plo_ids.add(p["plo_id"])
-        sorted_plos = sorted(list(plo_ids)) or [1, 2, 3]
+        sorted_plos = cls._collect_sorted_plo_ids(groups)
         table = doc.add_table(rows=1, cols=len(sorted_plos) + 1)
         table.style = "Table Grid"
         table.autofit = False

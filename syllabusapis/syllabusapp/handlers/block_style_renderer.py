@@ -13,6 +13,7 @@ from docx.shared import Pt
 from docxtpl import DocxTemplate
 
 from handlers.data_mapper import SyllabusDataMapper
+from handlers.docx_utils import render_docx_template, wtag
 from handlers.renderers import SubRendererFactory
 from handlers.styles_xml_injector import StylesXmlInjector
 from handlers.table_renderer import render_dynamic_tables
@@ -159,23 +160,31 @@ class BlockStyleDocxRenderer:
             if len(table.rows) < 2:
                 continue
             tot, th, pr, st = ctx.get("CREDIT_TOTAL", "3"), ctx.get("CREDIT_THEORY", "2"), ctx.get("CREDIT_PRACTICE", "1"), ctx.get("CREDIT_SELF_STUDY", "90")
+            # add_paragraph() luôn chèn đoạn mới ở cuối file; dùng addprevious()
+            # của lxml để dời nút XML lên đúng vị trí bảng rồi xóa bảng cũ.
             new_p = doc.add_paragraph(f"• Số tín chỉ: {tot} (Lý thuyết: {th}, Thực hành: {pr}, Tự học: {st} giờ)")
             table._element.addprevious(new_p._element)
             table._element.getparent().remove(table._element)
             break
+
+    # [Kỹ thuật: Generator Flattening (yield / yield from)]
+    # Gom việc duyệt cây Word (đoạn văn body + bảng -> hàng -> ô -> đoạn văn)
+    # vào 1 generator phẳng để hàm nghiệp vụ chỉ cần 1 vòng for duy nhất.
+    @staticmethod
+    def _iter_all_paragraphs(doc: Document):
+        """Duyệt phẳng toàn bộ đoạn văn trong body và trong mọi ô của bảng."""
+        yield from doc.paragraphs
+        for table in doc.tables:
+            for row in table.rows:
+                yield from (p for cell in row.cells for p in cell.paragraphs)
 
     def _replace_symbols(self, doc: Document) -> None:
         """Đổi ký hiệu checkbox sang radio trong đoạn văn và bảng nếu bật."""
         if str(self.block_layout.get("symbol_style", "CHECKBOX")).upper() != "RADIO":
             return
 
-        for p in doc.paragraphs:
+        for p in self._iter_all_paragraphs(doc):
             self._replace_runs_symbol(p)
-        for t in doc.tables:
-            for r in t.rows:
-                for c in r.cells:
-                    for p in c.paragraphs:
-                        self._replace_runs_symbol(p)
 
     @staticmethod
     def _replace_runs_symbol(p) -> None:
@@ -185,18 +194,24 @@ class BlockStyleDocxRenderer:
                 run.text = run.text.replace("☐", "◯").replace("☑", "◉")
 
     @staticmethod
-    def _delegate_to_sub_renderers(doc: Document, raw_json: dict, data_ctx: dict) -> None:
-        """Ủy quyền render các mục con cho các SubRenderer tương ứng."""
+    def _iter_sub_sections(raw_json: dict):
+        """Duyệt phẳng danh sách tiểu mục từ mọi phần lớn trong raw_json."""
         for main_sec in raw_json.get("main_sections") or []:
-            for sub in main_sec.get("sub_sections", []):
-                for r in SubRendererFactory.get_renderers(sub):
-                    r.render(doc, sub, data_ctx)
+            yield from main_sec.get("sub_sections", [])
+
+    @classmethod
+    def _delegate_to_sub_renderers(cls, doc: Document, raw_json: dict, data_ctx: dict) -> None:
+        """Ủy quyền render các mục con cho các SubRenderer tương ứng."""
+        for sub in cls._iter_sub_sections(raw_json):
+            for r in SubRendererFactory.get_renderers(sub):
+                r.render(doc, sub, data_ctx)
 
     # [docxtpl] Các lệnh cơ bản để điền dữ liệu vào file Word mẫu:
     # - DocxTemplate(buf): nạp file .docx (từ đường dẫn hoặc io.BytesIO).
     # - jinja2.Environment(...): đổi cú pháp thẻ từ {{ var }} sang [[ var ]].
     # - tpl.render(ctx, jinja_env=env): thay thẻ bằng dữ liệu, giữ nguyên style.
     # - tpl.save(out): lưu file kết quả ra bộ nhớ (BytesIO) hoặc đĩa.
+    # [docxtpl] Dùng helper chung render_docx_template() từ handlers/docx_utils.py.
     @staticmethod
     def _render_scalars(doc: Document, data_context: dict) -> Document:
         """Điền các biến scalar dạng [[...]] bằng DocxTemplate và Jinja2."""
@@ -213,24 +228,44 @@ class BlockStyleDocxRenderer:
         tpl.save(out)
         out.seek(0)
         return Document(out)
+        return Document(render_docx_template(doc, data_context, ignore_errors=True))
+
+    # [Kỹ thuật: Extract Method (SRP) làm phẳng 4 cấp for lồng nhau]
+    # Tách thao tác tô nền (<w:shd>) và định dạng chữ của 1 ô thành 2 helper
+    # riêng để _apply_table_overrides chỉ còn 2 cấp duyệt (bảng -> ô header).
+    @staticmethod
+    def _apply_cell_shading(cell, shd_xml: str, shd_tag: str) -> None:
+        """Xóa thẻ màu nền cũ và gán thẻ shading OOXML mới cho một ô bảng."""
+        tcPr = cell._tc.get_or_add_tcPr()
+        for old in tcPr.findall(shd_tag):
+            tcPr.remove(old)
+        tcPr.append(parse_xml(shd_xml))
+
+    @staticmethod
+    def _apply_cell_font_style(cell, italic, bold) -> None:
+        """Ghi đè kiểu in nghiêng/in đậm cho toàn bộ run trong một ô bảng."""
+        for cp in cell.paragraphs:
+            for cr in cp.runs:
+                if italic is not None:
+                    cr.font.italic = bool(italic)
+                if bold is not None:
+                    cr.font.bold = bool(bold)
 
     def _apply_table_overrides(self, doc: Document) -> None:
         """Áp dụng màu nền và kiểu chữ ghi đè cho hàng tiêu đề của bảng."""
         cfg = self.block_layout.get("table_structures", {}).get("SYLLABUS_TABLE_HEADER", {})
         fill_hex, th_i, th_b = cfg.get("cell_fill_hex"), cfg.get("italic"), cfg.get("bold")
+        # Tạo thẻ shading OOXML <w:shd w:fill="RRGGBB"/> và Clark notation {URI}shd.
+        # Tạo thẻ shading OOXML <w:shd w:fill="RRGGBB"/> và Clark notation qua wtag("shd").
         shd_xml = f'<w:shd {nsdecls("w")} w:fill="{fill_hex.replace("#", "").upper()}"/>' if fill_hex else None
+        shd_tag = f'{{{nsdecls("w").split("=")[1].strip(chr(34))}}}shd'
+        shd_tag = wtag("shd")
 
         for table in doc.tables:
             if not table.rows:
                 continue
             for cell in table.rows[0].cells:
                 if shd_xml:
-                    tcPr = cell._tc.get_or_add_tcPr()
-                    for old in tcPr.findall(f'{{{nsdecls("w").split("=")[1].strip(chr(34))}}}shd'):
-                        tcPr.remove(old)
-                    tcPr.append(parse_xml(shd_xml))
+                    self._apply_cell_shading(cell, shd_xml, shd_tag)
                 if th_i is not None or th_b is not None:
-                    for cp in cell.paragraphs:
-                        for cr in cp.runs:
-                            if th_i is not None: cr.font.italic = bool(th_i)
-                            if th_b is not None: cr.font.bold = bool(th_b)
+                    self._apply_cell_font_style(cell, th_i, th_b)

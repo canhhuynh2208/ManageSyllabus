@@ -7,6 +7,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, Cm, RGBColor
 
+from handlers.docx_utils import set_cell_bold_text
 from syllabuses.models import AttributeValue, TypeRequirement, TypeLearningMaterial
 from syllabuses.serializer import ReferenceSubSectionSerializer
 
@@ -177,10 +178,7 @@ class TableRenderer(BaseSubSectionRenderer):
 
         header_cells = word_table.rows[0].cells
         for c_idx, col in enumerate(columns):
-            header_cells[c_idx].text = str(col.get("headerName", ""))
-            for paragraph in header_cells[c_idx].paragraphs:
-                for run in paragraph.runs:
-                    run.font.bold = True
+            set_cell_bold_text(header_cells[c_idx], str(col.get("headerName", "")))
 
         for r_idx, row_data in enumerate(rows):
             word_row_cells = word_table.rows[r_idx + 1].cells

@@ -1,5 +1,6 @@
 import re
 from lxml import etree
+from handlers.docx_utils import wtag
 from docx.shared import Inches, Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_ALIGN_VERTICAL
@@ -259,25 +260,36 @@ class TableManager:
 
         cls._style_schedule_custom_cells(table, header_count, has_total)
 
+    # [Kỹ thuật: Extract Method] Tách style 1 ô cột tùy biến để tránh 3 cấp for.
     @staticmethod
-    def _style_schedule_custom_cells(table, header_count: int, has_total: bool) -> None:
+    def _style_single_schedule_custom_cell(
+        cell,
+        row_idx: int,
+        header_count: int,
+        data_end_idx: int,
+    ) -> None:
+        """Áp dụng căn lề và kiểu chữ cho một ô thuộc cột tùy biến lịch học."""
+        cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        is_header = row_idx < header_count - 1
+        is_sub_header = row_idx == header_count - 1
+        is_data = not is_header and not is_sub_header and row_idx < data_end_idx
+        for p in cell.paragraphs:
+            p.alignment = WD_ALIGN_PARAGRAPH.LEFT if is_data else WD_ALIGN_PARAGRAPH.CENTER
+            for run in p.runs:
+                run.font.size = Pt(9.5)
+                if is_header:
+                    run.bold = True
+                elif is_sub_header:
+                    run.italic = True
+
+    @classmethod
+    def _style_schedule_custom_cells(cls, table, header_count: int, has_total: bool) -> None:
         """Căn chỉnh và định dạng font cho cột tùy biến mới thêm vào lịch học."""
         if not table.rows:
             return
         data_end_idx = len(table.rows) - 1 if has_total else len(table.rows)
         for row_idx, row in enumerate(table.rows):
-            cell = row.cells[-1]
-            cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-            for p in cell.paragraphs:
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                for run in p.runs:
-                    run.font.size = Pt(9.5)
-                    if row_idx < header_count - 1:
-                        run.bold = True
-                    elif row_idx == header_count - 1:
-                        run.italic = True
-                    elif row_idx < data_end_idx:
-                        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            cls._style_single_schedule_custom_cell(row.cells[-1], row_idx, header_count, data_end_idx)
 
     @staticmethod
     def _detect_schedule_header_count(table) -> int:
@@ -470,32 +482,31 @@ class TableManager:
     @staticmethod
     def _set_table_grid_and_width(table, dxa_widths: list[int]) -> None:
         """Ghi tổng bề rộng, kiểu layout cố định và tblGrid vào XML bảng."""
-        w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         tbl = table._tbl
         tbl_pr = tbl.tblPr
         if tbl_pr is None:
-            tbl_pr = etree.Element(f"{{{w_ns}}}tblPr")
+            tbl_pr = etree.Element(wtag("tblPr"))
             tbl.insert(0, tbl_pr)
 
-        tbl_w = tbl_pr.find(f"{{{w_ns}}}tblW")
+        tbl_w = tbl_pr.find(wtag("tblW"))
         if tbl_w is None:
-            tbl_w = etree.SubElement(tbl_pr, f"{{{w_ns}}}tblW")
-        tbl_w.set(f"{{{w_ns}}}w", str(sum(dxa_widths)))
-        tbl_w.set(f"{{{w_ns}}}type", "dxa")
+            tbl_w = etree.SubElement(tbl_pr, wtag("tblW"))
+        tbl_w.set(wtag("w"), str(sum(dxa_widths)))
+        tbl_w.set(wtag("type"), "dxa")
 
-        tbl_layout = tbl_pr.find(f"{{{w_ns}}}tblLayout")
+        tbl_layout = tbl_pr.find(wtag("tblLayout"))
         if tbl_layout is None:
-            tbl_layout = etree.SubElement(tbl_pr, f"{{{w_ns}}}tblLayout")
-        tbl_layout.set(f"{{{w_ns}}}type", "fixed")
+            tbl_layout = etree.SubElement(tbl_pr, wtag("tblLayout"))
+        tbl_layout.set(wtag("type"), "fixed")
 
-        tbl_grid = tbl.find(f"{{{w_ns}}}tblGrid")
+        tbl_grid = tbl.find(wtag("tblGrid"))
         if tbl_grid is None:
-            tbl_grid = etree.Element(f"{{{w_ns}}}tblGrid")
+            tbl_grid = etree.Element(wtag("tblGrid"))
             tbl.insert(1, tbl_grid)
         tbl_grid.clear()
         for w in dxa_widths:
-            gc = etree.SubElement(tbl_grid, f"{{{w_ns}}}gridCol")
-            gc.set(f"{{{w_ns}}}w", str(w))
+            gc = etree.SubElement(tbl_grid, wtag("gridCol"))
+            gc.set(wtag("w"), str(w))
 
     # [Kỹ thuật: Tính độ rộng ô theo OOXML gridSpan]
     # Với ô đã gộp cột (merged cell), độ rộng thực phải bằng tổng độ rộng các
@@ -503,46 +514,55 @@ class TableManager:
     @classmethod
     def _apply_widths_to_cells(cls, table, col_widths: list) -> None:
         """Áp dụng độ rộng dxa cho từng ô bảng có xét đến thuộc tính gridSpan."""
-        w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         dxa_widths = [max(300, int(int(w) / 635)) for w in col_widths]
         cls._set_table_grid_and_width(table, dxa_widths)
 
-        for tr in table._tbl.findall(f"{{{w_ns}}}tr"):
+        for tr in table._tbl.findall(wtag("tr")):
             col_cursor = 0
-            for tc in tr.findall(f"{{{w_ns}}}tc"):
-                tc_pr = tc.find(f"{{{w_ns}}}tcPr")
+            for tc in tr.findall(wtag("tc")):
+                tc_pr = tc.find(wtag("tcPr"))
                 if tc_pr is None:
-                    tc_pr = etree.Element(f"{{{w_ns}}}tcPr")
+                    tc_pr = etree.Element(wtag("tcPr"))
                     tc.insert(0, tc_pr)
-                grid_span_el = tc_pr.find(f"{{{w_ns}}}gridSpan")
-                span = int(grid_span_el.get(f"{{{w_ns}}}val", "1")) if grid_span_el is not None else 1
+                grid_span_el = tc_pr.find(wtag("gridSpan"))
+                span = int(grid_span_el.get(wtag("val"), "1")) if grid_span_el is not None else 1
                 span_end = min(col_cursor + span, len(dxa_widths))
                 span_dxa = sum(dxa_widths[col_cursor:span_end]) if col_cursor < len(dxa_widths) else 300
-                tc_w = tc_pr.find(f"{{{w_ns}}}tcW")
+                tc_w = tc_pr.find(wtag("tcW"))
                 if tc_w is None:
-                    tc_w = etree.SubElement(tc_pr, f"{{{w_ns}}}tcW")
-                tc_w.set(f"{{{w_ns}}}w", str(span_dxa))
-                tc_w.set(f"{{{w_ns}}}type", "dxa")
+                    tc_w = etree.SubElement(tc_pr, wtag("tcW"))
+                tc_w.set(wtag("w"), str(span_dxa))
+                tc_w.set(wtag("type"), "dxa")
                 col_cursor += span
 
+    # [Kỹ thuật: Extract Method (SRP) làm phẳng 4 cấp for lồng nhau]
+    # Tách việc giới hạn cỡ chữ của 1 ô ra helper riêng để _apply_compact_table_layout
+    # chỉ còn 2 cấp duyệt (hàng -> ô) kết hợp tập `visited` tránh xử lý ô gộp 2 lần.
     @staticmethod
-    def _apply_compact_table_layout(table, col_count: int) -> None:
+    def _cap_cell_font_size(cell, max_pt) -> None:
+        """Giới hạn cỡ chữ tối đa cho toàn bộ run trong một ô bảng."""
+        for p in cell.paragraphs:
+            for run in p.runs:
+                if run.font.size is None or run.font.size > max_pt:
+                    run.font.size = max_pt
+
+    @classmethod
+    def _apply_compact_table_layout(cls, table, col_count: int) -> None:
         """Thu gọn padding ô và cỡ chữ khi bảng có số lượng cột lớn."""
         if col_count < COMPACT_COL_THRESHOLD:
             return
-        w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         lr_margin = 45 if col_count >= ULTRA_COMPACT_COL_THRESHOLD else 60
         tb_margin = 35 if col_count >= ULTRA_COMPACT_COL_THRESHOLD else 45
         tbl_pr = table._tbl.tblPr
         if tbl_pr is not None:
-            cell_mar = tbl_pr.find(f"{{{w_ns}}}tblCellMar")
+            cell_mar = tbl_pr.find(wtag("tblCellMar"))
             if cell_mar is None:
-                cell_mar = etree.SubElement(tbl_pr, f"{{{w_ns}}}tblCellMar")
+                cell_mar = etree.SubElement(tbl_pr, wtag("tblCellMar"))
             cell_mar.clear()
             for side, val in (("top", tb_margin), ("bottom", tb_margin), ("left", lr_margin), ("right", lr_margin)):
-                el = etree.SubElement(cell_mar, f"{{{w_ns}}}{side}")
-                el.set(f"{{{w_ns}}}w", str(val))
-                el.set(f"{{{w_ns}}}type", "dxa")
+                el = etree.SubElement(cell_mar, wtag(side))
+                el.set(wtag("w"), str(val))
+                el.set(wtag("type"), "dxa")
 
         max_pt = Pt(8.5) if col_count >= ULTRA_COMPACT_COL_THRESHOLD else Pt(9.0)
         visited = set()
@@ -551,10 +571,7 @@ class TableManager:
                 if cell._tc in visited:
                     continue
                 visited.add(cell._tc)
-                for p in cell.paragraphs:
-                    for run in p.runs:
-                        if run.font.size is None or run.font.size > max_pt:
-                            run.font.size = max_pt
+                cls._cap_cell_font_size(cell, max_pt)
 
     COLUMN_KEY_PATTERNS = {
         "credit": {

@@ -1,16 +1,15 @@
 import io
 import os
 
-import jinja2
 from django.conf import settings
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt, Cm
-from docxtpl import DocxTemplate
 
 from handlers.base import TextRenderer, TableRenderer, SelectionRenderer, ReferenceRenderer, set_table_borders
 from handlers.data_mapper import SyllabusDataMapper
+from handlers.docx_utils import render_docx_template
 from handlers.table_renderer import render_dynamic_tables
 from syllabuses.models import Syllabus
 
@@ -246,24 +245,5 @@ class MasterTemplateRenderer:
 
         render_dynamic_tables(doc, data_context)
 
-        # [docxtpl] Cầu nối giữa python-docx (Document) và docxtpl (DocxTemplate):
-        # Lưu Document ra io.BytesIO(), gọi seek(0) để đưa con trỏ về đầu luồng,
-        # nạp vào DocxTemplate(buf) -> tpl.render(ctx) -> tpl.save(final_buffer).
-        temp_buffer = io.BytesIO()
-        doc.save(temp_buffer)
-        temp_buffer.seek(0)
-
-        tpl = DocxTemplate(temp_buffer)
-
-        custom_jinja_env = jinja2.Environment(
-            variable_start_string='[[',
-            variable_end_string=']]'
-        )
-
-        tpl.render(data_context, jinja_env=custom_jinja_env)
-
-        final_buffer = io.BytesIO()
-        tpl.save(final_buffer)
-        final_buffer.seek(0)
-
-        return final_buffer
+        # [docxtpl] Dùng helper chung render_docx_template() từ handlers/docx_utils.py.
+        return render_docx_template(doc, data_context)

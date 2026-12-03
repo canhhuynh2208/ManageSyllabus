@@ -454,6 +454,28 @@ class BlockProcessor:
 
         return None
 
+    @staticmethod
+    def _unwrap_table_overrides(label_overrides: dict | None, table_code: str | None) -> dict:
+        """Trích xuất dict nhãn ghi đè cho đúng table_code (xử lý lồng khóa trùng)."""
+        if not label_overrides or not table_code:
+            return {}
+        target = table_code.lower()
+        overrides = (
+            label_overrides.get(table_code)
+            or label_overrides.get(target)
+            or label_overrides.get(table_code.upper())
+            or {}
+        )
+        while isinstance(overrides, dict):
+            nested = next(
+                (v for k, v in overrides.items() if isinstance(k, str) and k.lower() == target and isinstance(v, dict)),
+                None,
+            )
+            if nested is None:
+                break
+            overrides = nested
+        return overrides if isinstance(overrides, dict) else {}
+
     @classmethod
     def _create_dynamic_table(
         cls,
@@ -464,6 +486,8 @@ class BlockProcessor:
         table_code: str | None = None,
     ):
         """Tạo bảng DOCX từ schema, áp dụng nhãn ghi đè và điền dữ liệu."""
+        from handlers.docx_utils import set_cell_bold_text
+
         raw_columns = list(schema.get("columns", []))
         first_col_header = schema.get("firstColumnHeader")
         rows = schema.get("rows", [])
@@ -481,25 +505,13 @@ class BlockProcessor:
 
         table = doc.add_table(rows=len(rows) + 1, cols=len(columns))
         table.style = "Table Grid"
-
-        tbl_overrides = {}
-        if label_overrides and table_code:
-            tbl_overrides = label_overrides.get(table_code) or label_overrides.get(table_code.lower()) or label_overrides.get(table_code.upper()) or {}
-            while any(isinstance(k, str) and k.lower() == table_code.lower() for k in tbl_overrides.keys()):
-                for k in list(tbl_overrides.keys()):
-                    if isinstance(k, str) and k.lower() == table_code.lower() and isinstance(tbl_overrides[k], dict):
-                        tbl_overrides = tbl_overrides[k]
-                        break
+        tbl_overrides = cls._unwrap_table_overrides(label_overrides, table_code)
 
         for c_idx, col in enumerate(columns):
             f_name = col.get("field") or col.get("id") or f"c_{c_idx + 1}"
             override_val = tbl_overrides.get(f_name) or tbl_overrides.get(f"col_{c_idx}")
             h_text = str(override_val or col.get("headerName") or col.get("name") or f"Cột {c_idx + 1}")
-            cell = table.rows[0].cells[c_idx]
-            cell.text = h_text
-            for p in cell.paragraphs:
-                for r in p.runs:
-                    r.font.bold = True
+            set_cell_bold_text(table.rows[0].cells[c_idx], h_text)
 
         for r_idx, row_data in enumerate(rows):
             row_cells = table.rows[r_idx + 1].cells

@@ -287,16 +287,33 @@ class ScheduleSubRenderer(BaseSubRenderer):
             return WD_ALIGN_PARAGRAPH.CENTER if is_hours_col else WD_ALIGN_PARAGRAPH.LEFT
         return WD_ALIGN_PARAGRAPH.CENTER
 
+    # [Kỹ thuật: DRY + Extract Method làm phẳng vòng lặp bảng Word]
+    # Gom chung logic căn lề + cỡ chữ 9.5pt + đậm/nghiêng cho 1 ô vào helper
+    # dùng chung cho cả dòng buổi học, dòng tổng cộng và 4 dòng tiêu đề.
+    @staticmethod
+    def _style_schedule_cell(
+        cell,
+        align=WD_ALIGN_PARAGRAPH.CENTER,
+        bold: bool = False,
+        italic: bool = False,
+    ) -> None:
+        """Căn giữa dọc, căn ngang và định dạng font 9.5pt cho một ô lịch học."""
+        cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        for p in cell.paragraphs:
+            p.alignment = align
+            for run in p.runs:
+                run.font.size = Pt(9.5)
+                if bold:
+                    run.bold = True
+                if italic:
+                    run.italic = True
+
     @classmethod
     def _align_session_cells(cls, row, act_count: int = 3) -> None:
         """Căn lề và đặt cỡ chữ cho các ô trong dòng buổi học."""
         for ci, cell in enumerate(row.cells):
-            cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
             align = cls._resolve_session_col_alignment(ci, act_count)
-            for p in cell.paragraphs:
-                p.alignment = align
-                for run in p.runs:
-                    run.font.size = Pt(9.5)
+            cls._style_schedule_cell(cell, align=align)
 
     @classmethod
     def _populate_schedule_table(
@@ -347,12 +364,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
             if col_idx < len(row.cells) and total_val > 0:
                 row.cells[col_idx].text = cls._format_number(total_val)
         for cell in row.cells:
-            cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-            for p in cell.paragraphs:
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                for run in p.runs:
-                    run.font.size = Pt(9.5)
-                    run.bold = True
+            cls._style_schedule_cell(cell, bold=True)
 
     @classmethod
     def _create_schedule_table(
@@ -390,12 +402,7 @@ class ScheduleSubRenderer(BaseSubRenderer):
         table.cell(row_idx, 3 + 2 * act_count).text = "x"
         table.cell(row_idx, 4 + 2 * act_count).text = "x"
         for cell in table.rows[row_idx].cells:
-            cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-            for p in cell.paragraphs:
-                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                for run in p.runs:
-                    run.font.size = Pt(9.5)
-                    run.bold = True
+            cls._style_schedule_cell(cell, bold=True)
 
     @classmethod
     def _setup_header_rows(cls, table, activity_specs: list[dict] | None = None) -> None:
@@ -445,24 +452,16 @@ class ScheduleSubRenderer(BaseSubRenderer):
         for col_idx, num in enumerate(r3_nums):
             table.cell(3, col_idx).text = num
 
-    @staticmethod
-    def _style_header_cells(table) -> None:
+    @classmethod
+    def _style_header_cells(cls, table) -> None:
         """Định dạng phông chữ, căn lề và lặp tiêu đề đầu trang."""
-        w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        from handlers.docx_utils import get_or_add_xml
+
         for r in range(4):
             trPr = table.rows[r]._tr.get_or_add_trPr()
-            if trPr.find(f"{{{w_ns}}}tblHeader") is None:
-                trPr.append(etree.Element(f"{{{w_ns}}}tblHeader"))
+            get_or_add_xml(trPr, "tblHeader")
             for cell in table.rows[r].cells:
-                cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
-                for p in cell.paragraphs:
-                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                    for run in p.runs:
-                        run.font.size = Pt(9.5)
-                        if r < 3:
-                            run.bold = True
-                        else:
-                            run.italic = True
+                cls._style_schedule_cell(cell, bold=(r < 3), italic=(r >= 3))
 
     @staticmethod
     def _build_col_twips(activity_specs: list[dict]) -> list[int]:

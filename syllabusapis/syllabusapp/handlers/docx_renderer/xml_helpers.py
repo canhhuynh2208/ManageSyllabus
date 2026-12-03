@@ -3,65 +3,71 @@ import copy
 import re
 from lxml import etree
 
-W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+from handlers.docx_utils import W_NS, wtag
 
 
 def _apply_paragraph_style(p: etree._Element, effective: dict) -> None:
     """Áp dụng căn lề và giãn dòng vào phần tử w:pPr của đoạn văn."""
-    pPr = p.find(f"{{{W_NS}}}pPr")
+    # Chuẩn OOXML bắt buộc <w:pPr> phải là thẻ con đầu tiên của <w:p> (index 0).
+    pPr = p.find(wtag("pPr"))
     if pPr is None:
-        pPr = etree.Element(f"{{{W_NS}}}pPr")
+        pPr = etree.Element(wtag("pPr"))
         p.insert(0, pPr)
 
     if "alignment" in effective and effective["alignment"]:
         align_str = str(effective["alignment"]).strip().lower()
         val = "both" if align_str in ("justify", "both") else align_str
-        jc = pPr.find(f"{{{W_NS}}}jc")
+        jc = pPr.find(wtag("jc"))
         if jc is None:
-            jc = etree.SubElement(pPr, f"{{{W_NS}}}jc")
-        jc.set(f"{{{W_NS}}}val", val)
+            jc = etree.SubElement(pPr, wtag("jc"))
+        jc.set(wtag("val"), val)
 
     if not any(k in effective and effective[k] is not None for k in ("line_spacing", "space_before_pt", "space_after_pt")):
         return
 
-    spacing = pPr.find(f"{{{W_NS}}}spacing")
+    spacing = pPr.find(wtag("spacing"))
     if spacing is None:
-        spacing = etree.SubElement(pPr, f"{{{W_NS}}}spacing")
+        spacing = etree.SubElement(pPr, wtag("spacing"))
 
+    # Đơn vị giãn dòng Word: 240 = 1.0 dòng (vd: 1.15 -> 276, 1.5 -> 360).
     if effective.get("line_spacing") is not None:
-        spacing.set(f"{{{W_NS}}}line", str(int(float(effective["line_spacing"]) * 240)))
-        spacing.set(f"{{{W_NS}}}lineRule", "auto")
+        spacing.set(wtag("line"), str(int(float(effective["line_spacing"]) * 240)))
+        spacing.set(wtag("lineRule"), "auto")
 
+    # Đơn vị khoảng cách đoạn là twips: 1 pt = 20 twips.
     if effective.get("space_before_pt") is not None:
-        spacing.set(f"{{{W_NS}}}before", str(int(float(effective["space_before_pt"]) * 20)))
+        spacing.set(wtag("before"), str(int(float(effective["space_before_pt"]) * 20)))
 
     if effective.get("space_after_pt") is not None:
-        spacing.set(f"{{{W_NS}}}after", str(int(float(effective["space_after_pt"]) * 20)))
+        spacing.set(wtag("after"), str(int(float(effective["space_after_pt"]) * 20)))
 
 
 def _apply_run_style(r: etree._Element, effective: dict) -> None:
     """Áp dụng font, cỡ chữ, kiểu chữ và màu sắc vào phần tử w:rPr."""
-    rPr = r.find(f"{{{W_NS}}}rPr")
+    # Chuẩn OOXML bắt buộc <w:rPr> phải đứng đầu trong <w:r> (trước <w:t>).
+    rPr = r.find(wtag("rPr"))
     if rPr is None:
-        rPr = etree.Element(f"{{{W_NS}}}rPr")
+        rPr = etree.Element(wtag("rPr"))
         r.insert(0, rPr)
 
     if effective.get("font_name"):
         font = str(effective["font_name"])
-        rFonts = rPr.find(f"{{{W_NS}}}rFonts")
+        rFonts = rPr.find(wtag("rFonts"))
         if rFonts is None:
-            rFonts = etree.SubElement(rPr, f"{{{W_NS}}}rFonts")
-        rFonts.set(f"{{{W_NS}}}ascii", font)
-        rFonts.set(f"{{{W_NS}}}hAnsi", font)
-        rFonts.set(f"{{{W_NS}}}cs", font)
+            rFonts = etree.SubElement(rPr, wtag("rFonts"))
+        # Phải gán đủ ascii, hAnsi, cs để cả tiếng Việt Unicode đều đúng font.
+        rFonts.set(wtag("ascii"), font)
+        rFonts.set(wtag("hAnsi"), font)
+        rFonts.set(wtag("cs"), font)
 
+    # Cỡ chữ trong OOXML tính bằng half-points (12pt -> 24) cho cả sz và szCs.
     if effective.get("font_size_pt") is not None:
         sz_val = str(int(float(effective["font_size_pt"]) * 2))
         for tag in ("sz", "szCs"):
-            el = rPr.find(f"{{{W_NS}}}{tag}")
+            el = rPr.find(wtag(tag))
             if el is None:
-                el = etree.SubElement(rPr, f"{{{W_NS}}}{tag}")
-            el.set(f"{{{W_NS}}}val", sz_val)
+                el = etree.SubElement(rPr, wtag(tag))
+            el.set(wtag("val"), sz_val)
 
     _toggle_xml_element(rPr, "b", effective.get("bold"))
     _toggle_xml_element(rPr, "i", effective.get("italic"))
@@ -71,7 +77,7 @@ def _apply_run_style(r: etree._Element, effective: dict) -> None:
 
 def _apply_color(rPr: etree._Element, color_val) -> None:
     """Apply text color. None hoặc AUTO → xóa tag. Hex cụ thể (kể cả 000000) → ghi tag explicit."""
-    existing = rPr.find(f"{{{W_NS}}}color")
+    existing = rPr.find(wtag("color"))
     if not color_val:
         if existing is not None:
             rPr.remove(existing)
@@ -84,20 +90,20 @@ def _apply_color(rPr: etree._Element, color_val) -> None:
         return
 
     if existing is None:
-        existing = etree.SubElement(rPr, f"{{{W_NS}}}color")
-    existing.set(f"{{{W_NS}}}val", hex_val)
+        existing = etree.SubElement(rPr, wtag("color"))
+    existing.set(wtag("val"), hex_val)
 
 
 def _toggle_xml_element(rPr: etree._Element, tag: str, value: bool | None) -> None:
     """Bật/tắt element trong rPr. False → xóa tag hoàn toàn."""
     if value is None:
         return
-    existing = rPr.find(f"{{{W_NS}}}{tag}")
+    existing = rPr.find(wtag(tag))
     if value:
         if existing is None:
-            etree.SubElement(rPr, f"{{{W_NS}}}{tag}")
+            etree.SubElement(rPr, wtag(tag))
         else:
-            existing.set(f"{{{W_NS}}}val", "1")
+            existing.set(wtag("val"), "1")
         return
     if existing is not None:
         rPr.remove(existing)
@@ -107,11 +113,11 @@ def _toggle_underline(rPr: etree._Element, value: bool | None) -> None:
     """Bật/tắt gạch chân trong rPr. False → xóa tag u hoàn toàn."""
     if value is None:
         return
-    existing = rPr.find(f"{{{W_NS}}}u")
+    existing = rPr.find(wtag("u"))
     if value:
         if existing is None:
-            existing = etree.SubElement(rPr, f"{{{W_NS}}}u")
-        existing.set(f"{{{W_NS}}}val", "single")
+            existing = etree.SubElement(rPr, wtag("u"))
+        existing.set(wtag("val"), "single")
         return
     if existing is not None:
         rPr.remove(existing)
@@ -120,7 +126,7 @@ def _toggle_underline(rPr: etree._Element, value: bool | None) -> None:
 def _append_xml_to_body(doc, xml_snippet: str) -> None:
     """Phân tích cú pháp XML snippet và chèn trước thẻ sectPr."""
     body = doc._body._element
-    sect_pr = body.find(f"{{{W_NS}}}sectPr")
+    sect_pr = body.find(wtag("sectPr"))
     wrapped = f'<root xmlns:w="{W_NS}">{xml_snippet}</root>'
 
     try:
@@ -144,12 +150,12 @@ def _prepend_position_to_xml(xml_string: str, position: int | None) -> str:
     try:
         wrapped = f'<root xmlns:w="{W_NS}">{xml_string}</root>'
         root = etree.fromstring(wrapped.encode("utf-8"))
-        for p in root.findall(f".//{{{W_NS}}}p"):
-            runs = p.findall(f"{{{W_NS}}}r")
+        for p in root.findall(f".//{wtag('p')}"):
+            runs = p.findall(wtag("r"))
             if not runs:
                 continue
             first_run = runs[0]
-            t_els = first_run.findall(f"{{{W_NS}}}t")
+            t_els = first_run.findall(wtag("t"))
             if not t_els:
                 continue
             t_text = t_els[0].text or ""
@@ -173,7 +179,7 @@ def _split_placeholder_run(p: etree._Element, run: etree._Element, text: str) ->
     title_text = text[:idx]
     content_text = text[idx:]
 
-    t_els = run.findall(f"{{{W_NS}}}t")
+    t_els = run.findall(wtag("t"))
     if not t_els:
         return None
     t_els[0].text = title_text
@@ -181,7 +187,7 @@ def _split_placeholder_run(p: etree._Element, run: etree._Element, text: str) ->
         run.remove(extra_t)
 
     new_run = copy.deepcopy(run)
-    new_t = new_run.find(f"{{{W_NS}}}t")
+    new_t = new_run.find(wtag("t"))
     if new_t is not None:
         new_t.text = content_text
 
@@ -194,8 +200,8 @@ def _split_runs_by_role(p: etree._Element) -> tuple[list, list]:
     """Phân tách các run trong đoạn thành nhóm tiêu đề và nội dung."""
     title_runs = []
     content_runs = []
-    for run in list(p.findall(f"{{{W_NS}}}r")):
-        text = "".join(t.text or "" for t in run.findall(f"{{{W_NS}}}t"))
+    for run in list(p.findall(wtag("r"))):
+        text = "".join(t.text or "" for t in run.findall(wtag("t")))
         if "{{" in text and "}}" in text:
             new_run = _split_placeholder_run(p, run, text)
             if new_run is not None:
@@ -268,7 +274,7 @@ def _apply_style_to_xml(
         wrapped = f'<root xmlns:w="{W_NS}">{xml_snippet}</root>'
         root = etree.fromstring(wrapped.encode("utf-8"))
 
-        for p in root.findall(f".//{{{W_NS}}}p"):
+        for p in root.findall(f".//{wtag('p')}"):
             _format_xml_paragraph(p, t_style, c_style, fb_style, title_fallback)
 
         return "".join(
