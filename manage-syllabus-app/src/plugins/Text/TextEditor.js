@@ -1,0 +1,75 @@
+import React from "react";
+import {Form, Input} from "antd";
+import UpdateRequireWrapper from "../../components/wrapper/UpdateRequireWrapper";
+import {useSyllabusStore} from "../../store/useSyllabusStore";
+import {cleanWhitespace, formatTypingWhitespace} from "../../utils/stringUtils";
+const {TextArea} = Input;
+
+const TextEditor = ({item, basePath}) => {
+  const textPath = [...basePath, "content"];
+  const inputStyle = {borderRadius: 8, fontSize: 14};
+  const content = useSyllabusStore(
+    (state) => state.localBlocks[item.code]?.data?.content ?? "",
+  );
+  const requiresUpdate = useSyllabusStore(
+    (state) => Boolean(state.localBlocks[item.code]?.data?.requires_update ?? item.requires_update),
+  );
+
+  const updateLocalBlock = useSyllabusStore((state) => state.updateLocalBlock);
+  const handleChange = (e, multiline = false) => {
+    const formatted = formatTypingWhitespace(e.target.value, multiline);
+    updateLocalBlock(item.code, {content: formatted});
+  };
+
+  const handleBlur = (e, multiline = false) => {
+    const cleaned = cleanWhitespace(e.target.value, multiline);
+    updateLocalBlock(item.code, {content: cleaned});
+  };
+  const CustomLabel = item.place_holder ? (
+    <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+      {item.place_holder}
+    </span>
+  ) : null;
+  const renderFormItem = () => {
+    if (item.display_mode === "readonly") {
+      return (
+        <Form.Item
+          name={textPath}
+          label={CustomLabel}
+          style={{marginBottom: 0}}
+        >
+          <Input
+            readOnly
+            variant="borderless"
+            className="px-0 font-medium text-gray-800 text-sm"
+          />
+        </Form.Item>
+      );
+    }
+
+    return (
+      <Form.Item
+        name={textPath}
+        label={CustomLabel}
+        style={{marginBottom: 0}}
+      >
+        <TextArea
+          autoSize={{minRows: 1, maxRows: 1000}}
+          style={inputStyle}
+          required
+          value={content}
+          onChange={(e) => handleChange(e, true)}
+          onBlur={(e) => handleBlur(e, true)}
+        />
+      </Form.Item>
+    );
+  };
+
+  return (
+    <UpdateRequireWrapper isRequired={requiresUpdate}>
+      {renderFormItem()}
+    </UpdateRequireWrapper>
+  );
+};
+
+export default TextEditor;

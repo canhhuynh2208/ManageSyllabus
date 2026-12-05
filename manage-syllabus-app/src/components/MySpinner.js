@@ -1,7 +1,2 @@
-import {Spin} from "antd";
-
-const MySpinner = () => {
-  return <Spin />;
-};
-
-export default MySpinner;
+export { default } from "./common/LoadingSpinner";
+export * from "./common/LoadingSpinner";
