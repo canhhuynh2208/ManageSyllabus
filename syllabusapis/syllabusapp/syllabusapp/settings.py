@@ -11,24 +11,24 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 from pathlib import Path
+import atexit
 import os
+import shutil
+import sys
+import tempfile
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-MEDIA_ROOT = '%s/syllabuses/static/' % BASE_DIR
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+if "test" in sys.argv:
+    MEDIA_ROOT = Path(tempfile.mkdtemp(prefix="managesyllabus_test_media_"))
+    atexit.register(shutil.rmtree, MEDIA_ROOT, ignore_errors=True)
 SECRET_KEY = 'django-insecure-xip=nlds614968_x=o4yy4i&w9zjkp*7)knb^67ux_td=3-1rh'
 
-# SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
 ALLOWED_HOSTS = ['*']
-CORS_ALLOWED_ORIGINS = ["http://localhost:3000"]
-
-# Application definition
+CORS_ALLOWED_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000",]
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -41,12 +41,16 @@ INSTALLED_APPS = [
     'ckeditor',
     'ckeditor_uploader',
     'rest_framework',
+    'django_filters',
     'drf_yasg',
     'oauth2_provider',
     'corsheaders'
 ]
 
 AUTH_USER_MODEL = 'syllabuses.User'
+CORS_ALLOW_ALL_ORIGINS = (
+    True
+)
 CORS_ALLOW_CREDENTIALS = True
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
@@ -79,9 +83,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'syllabusapp.wsgi.application'
 
-# Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
-
 import pymysql
 
 pymysql.install_as_MySQLdb()
@@ -89,15 +90,14 @@ pymysql.install_as_MySQLdb()
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'managesyllabus',
+        'NAME': 'managesyllabusv2',
         'USER': 'root',
         'PASSWORD': '123456',
         'HOST': ''
     }
 }
 
-# Password validation
-# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
+DJANGO_INTERNAL_URL = 'http://host.docker.internal:8000'
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -114,34 +114,29 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-# Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
-
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
 USE_I18N = True
 
 USE_TZ = True
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.0/howto/static-files/
-
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# CKEditor
 CKEDITOR_UPLOAD_PATH = "images/ckeditors/"
 
-# REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'oauth2_provider.contrib.rest_framework.OAuth2Authentication',
         'rest_framework.authentication.SessionAuthentication',
         'rest_framework.authentication.BasicAuthentication',
-    )
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+    ),
 }
 
 import cloudinary
@@ -154,5 +149,15 @@ cloudinary.config(
     api_secret="zfwveRcXlclSOKM7mqSU2j0421c",
     api_proxy="http://proxy.server:3128"
 )
-CLIENT_ID = "ZcdECiY9HC3yewo5Z8LTPfUfUrZrUBiNHJnvBmTT"
-CLIENT_SECRET = "OLRlsGfMfKloGoDGLGC04xWUiwZhvdbgojU6PcjepvqXdZ0a1ox3Bmmswd4XoApRX8rYDRs14BQ8rSOx8Pzh1lr4lDO9OV4PbTSKv6xzpJKJK04HINUJHpIUEFLcxoFK"
+CLIENT_ID = "ivb9uKsLIPFr5u9kRFSZYAG9xadcbKD9woDUXn3O"
+CLIENT_SECRET = "e3V5YCrisUHseVSgS5qkEjoGev7VDq3xGI2uVnQHENjWXAhthk7pTUdEYl8iUJLtghJRExGnnr9IxIzueo2yh6rm4opZ2BHVdPpOgiwhiNckBL7YWyLFHhKwOwUN9TUm"
+
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": "redis://127.0.0.1:6379/1",
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+        },
+    }
+}
